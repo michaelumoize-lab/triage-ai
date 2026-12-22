@@ -1,38 +1,46 @@
 """
-Train the Random Forest model for symptom-based disease prediction.
+Train the calibrated Random Forest model for symptom-based disease prediction.
 
 Usage:
-    python scripts/train_model.py
-    python scripts/train_model.py --with-feedback  # include feedback data
+    python backend/app/scripts/train_model.py
+    python backend/app/scripts/train_model.py --with-feedback  # include feedback data
 
-The script loads the original dataset, optionally merges feedback, trains a model,
-evaluates it, and saves the model, label encoder, and feature columns.
+The script loads the original dataset, optionally merges doctor feedback,
+deduplicates rows to prevent train/test leakage, trains a probability-calibrated
+Random Forest classifier, evaluates it, and saves the artifacts.
 """
 
-import pandas as pd
-import numpy as np
-import joblib
+import argparse
+from datetime import datetime
 import json
 import logging
 from pathlib import Path
-from datetime import datetime
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import train_test_split, cross_val_score
-from sklearn.preprocessing import LabelEncoder
-from sklearn.metrics import (
-    accuracy_score, precision_score, recall_score,
-    f1_score, classification_report, confusion_matrix
-)
-import argparse
 import sys
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score,
+    brier_score_loss,
+    classification_report,
+    f1_score,
+    log_loss,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.preprocessing import LabelEncoder
 
 # ============================================================
 # Setup logging
 # ============================================================
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[logging.StreamHandler(sys.stdout)]
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
 
@@ -47,13 +55,14 @@ MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 RANDOM_SEED = 42
 TEST_SIZE = 0.2
-VALIDATION_SIZE = 0.1  # fraction of training set used for validation
-N_ESTIMATORS = 100
+N_ESTIMATORS = 200
 MAX_DEPTH = 15
+CALIBRATION_CV = 3
 
 # ============================================================
 # Helper functions
 # ============================================================
+
 
 def load_dataset(path: Path) -> pd.DataFrame:
     """Load the main dataset."""
@@ -63,6 +72,7 @@ def load_dataset(path: Path) -> pd.DataFrame:
     logger.info(f"Loaded {len(df)} rows from {path.name}")
     return df
 
+
 def load_feedback_data(path: Path) -> pd.DataFrame | None:
     """Load feedback data if available."""
     if path.exists():
@@ -71,166 +81,216 @@ def load_feedback_data(path: Path) -> pd.DataFrame | None:
         return df
     return None
 
-def preprocess_data(df: pd.DataFrame, feedback_df: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.Series]:
+
+def preprocess_data(
+    df: pd.DataFrame, feedback_df: pd.DataFrame | None = None
+) -> tuple[pd.DataFrame, pd.Series, int, int]:
     """
-    Combine original data with feedback and return features (X) and labels (y).
-    Normalises labels by stripping whitespace to avoid trailing spaces.
+    Combine original data with feedback, normalize labels, and deduplicate
+    identical (symptoms, prognosis) rows to prevent train/test leakage.
     """
-    # Original features and target – strip whitespace from prognosis labels
     X_orig = df.drop("prognosis", axis=1)
-    y_orig = df["prognosis"].astype(str).str.strip()  # <-- Normalise labels
+    y_orig = df["prognosis"].astype(str).str.strip()
 
     if feedback_df is not None and not feedback_df.empty:
-        # Feedback data: ensure it has the same symptom columns + 'actualDisease'
-        # Strip whitespace from actualDisease as well
         X_fb = feedback_df.drop("actualDisease", axis=1)
-        y_fb = feedback_df["actualDisease"].astype(str).str.strip()  # <-- Normalise feedback labels
+        y_fb = feedback_df["actualDisease"].astype(str).str.strip()
 
         X = pd.concat([X_orig, X_fb], axis=0, ignore_index=True)
         y = pd.concat([y_orig, y_fb], axis=0, ignore_index=True)
-        logger.info(f"Combined dataset: {len(X)} rows ({len(X_orig)} original + {len(X_fb)} feedback)")
+        logger.info(
+            f"Combined dataset: {len(X)} rows ({len(X_orig)} original + {len(X_fb)} feedback)"
+        )
     else:
         X, y = X_orig, y_orig
 
-    # Ensure all columns are numeric (symptom values are 0/1)
-    X = X.astype(np.uint8)
-    return X, y
+    raw_rows = len(X)
+    combined = X.copy()
+    combined["__label__"] = y.values
+    combined = combined.drop_duplicates().reset_index(drop=True)
+    dedup_rows = len(combined)
+    logger.info(
+        f"Deduplicated dataset: {raw_rows} -> {dedup_rows} unique rows "
+        f"(removed {raw_rows - dedup_rows} duplicates to prevent leakage)"
+    )
 
-def train_model(X_train, y_train_enc, X_val, y_val_enc):
-    """
-    Train a Random Forest model with optional early stopping via validation set.
-    """
-    logger.info("Training Random Forest model...")
-    model = RandomForestClassifier(
+    y_clean = combined["__label__"]
+    X_clean = combined.drop("__label__", axis=1).astype(np.uint8)
+    return X_clean, y_clean, raw_rows, dedup_rows
+
+
+def build_classifier(cv_folds: int) -> CalibratedClassifierCV:
+    """Build a probability-calibrated Random Forest classifier."""
+    base_rf = RandomForestClassifier(
         n_estimators=N_ESTIMATORS,
         max_depth=MAX_DEPTH,
         random_state=RANDOM_SEED,
         n_jobs=-1,
         class_weight="balanced",
     )
-    model.fit(X_train, y_train_enc)
+    return CalibratedClassifierCV(
+        estimator=base_rf,
+        method="sigmoid",
+        cv=cv_folds,
+    )
 
-    # Evaluate on validation set
-    val_pred = model.predict(X_val)
-    val_acc = accuracy_score(y_val_enc, val_pred)
-    logger.info(f"Validation accuracy: {val_acc:.4f}")
-
-    return model, val_acc
 
 def evaluate_model(model, X_test, y_test_enc, label_encoder):
-    """
-    Evaluate model on the test set and return metrics.
-    """
+    """Evaluate model on the held-out deduplicated test set."""
     y_pred = model.predict(X_test)
+    y_proba = model.predict_proba(X_test)
     y_pred_labels = label_encoder.inverse_transform(y_pred)
     y_test_labels = label_encoder.inverse_transform(y_test_enc)
 
-    metrics = {
-        "accuracy": accuracy_score(y_test_enc, y_pred),
-        "precision_macro": precision_score(y_test_enc, y_pred, average="macro", zero_division=0),
-        "recall_macro": recall_score(y_test_enc, y_pred, average="macro", zero_division=0),
-        "f1_macro": f1_score(y_test_enc, y_pred, average="macro", zero_division=0),
-    }
-    logger.info(f"Test accuracy: {metrics['accuracy']:.4f}")
-    logger.info(f"Macro Precision: {metrics['precision_macro']:.4f}")
-    logger.info(f"Macro Recall: {metrics['recall_macro']:.4f}")
-    logger.info(f"Macro F1: {metrics['f1_macro']:.4f}")
+    # Multi-class log loss and one-vs-rest mean Brier score
+    labels = np.arange(len(label_encoder.classes_))
+    loss = float(log_loss(y_test_enc, y_proba, labels=labels))
+    brier_scores = [
+        brier_score_loss((y_test_enc == c).astype(int), y_proba[:, c])
+        for c in labels
+    ]
+    mean_brier = float(np.mean(brier_scores))
 
-    # Full classification report
-    report = classification_report(y_test_labels, y_pred_labels, output_dict=True)
+    metrics = {
+        "accuracy": float(accuracy_score(y_test_enc, y_pred)),
+        "precision_macro": float(
+            precision_score(y_test_enc, y_pred, average="macro", zero_division=0)
+        ),
+        "recall_macro": float(
+            recall_score(y_test_enc, y_pred, average="macro", zero_division=0)
+        ),
+        "f1_macro": float(
+            f1_score(y_test_enc, y_pred, average="macro", zero_division=0)
+        ),
+        "log_loss": loss,
+        "mean_brier_score": mean_brier,
+    }
+    logger.info(f"Test accuracy:    {metrics['accuracy']:.4f}")
+    logger.info(f"Macro Precision:  {metrics['precision_macro']:.4f}")
+    logger.info(f"Macro Recall:     {metrics['recall_macro']:.4f}")
+    logger.info(f"Macro F1:         {metrics['f1_macro']:.4f}")
+    logger.info(f"Test Log Loss:    {metrics['log_loss']:.4f}")
+    logger.info(f"Mean Brier Score: {metrics['mean_brier_score']:.6f}")
+
+    report = classification_report(
+        y_test_labels, y_pred_labels, output_dict=True, zero_division=0
+    )
     return metrics, report
 
-def save_artifacts(model, label_encoder, feature_columns, metrics, report, val_acc):
-    """
-    Save model, encoders, and metadata.
-    """
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    version = "v1"
 
-    # Save model files
+def save_artifacts(
+    model,
+    label_encoder,
+    feature_columns,
+    metrics,
+    report,
+    cv_mean: float,
+    cv_std: float,
+    raw_rows: int,
+    dedup_rows: int,
+):
+    """Save model, encoders, and metadata."""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    version = "v2"
+
     joblib.dump(model, MODEL_DIR / "triage_model.pkl")
     joblib.dump(label_encoder, MODEL_DIR / "label_encoder.pkl")
     joblib.dump(feature_columns, MODEL_DIR / "symptom_columns.pkl")
 
-    # Save metadata
     metadata = {
         "version": version,
         "timestamp": timestamp,
+        "calibrated": True,
+        "calibration_method": "sigmoid",
+        "deduplicated": True,
+        "raw_rows": raw_rows,
+        "deduplicated_rows": dedup_rows,
         "test_accuracy": metrics["accuracy"],
-        "validation_accuracy": val_acc,
+        "cv_accuracy_mean": cv_mean,
+        "cv_accuracy_std": cv_std,
         "precision_macro": metrics["precision_macro"],
         "recall_macro": metrics["recall_macro"],
         "f1_macro": metrics["f1_macro"],
+        "log_loss": metrics["log_loss"],
+        "mean_brier_score": metrics["mean_brier_score"],
         "n_features": len(feature_columns),
         "n_classes": len(label_encoder.classes_),
         "classes": label_encoder.classes_.tolist(),
         "random_seed": RANDOM_SEED,
         "test_size": TEST_SIZE,
-        "validation_size": VALIDATION_SIZE,
         "n_estimators": N_ESTIMATORS,
         "max_depth": MAX_DEPTH,
         "classification_report": report,
     }
-    with open(MODEL_DIR / "model_metadata.json", "w") as f:
+    with open(MODEL_DIR / "model_metadata.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
 
     logger.info(f"✅ All artifacts saved to {MODEL_DIR}")
-    logger.info(f"Metadata saved to model_metadata.json")
 
-    # Print top 5 feature importances
-    importances = model.feature_importances_
-    top_indices = np.argsort(importances)[-5:][::-1]
-    logger.info("Top 5 most important symptoms:")
-    for idx in top_indices:
-        logger.info(f"  - {feature_columns[idx]}: {importances[idx]:.4f}")
 
 # ============================================================
 # Main training pipeline
 # ============================================================
 
+
 def train_pipeline(with_feedback: bool = False):
     """Execute the full training pipeline."""
     logger.info("=" * 60)
-    logger.info("Starting model training pipeline")
+    logger.info("Starting calibrated model training pipeline")
     logger.info("=" * 60)
 
-    # 1. Load data
     df = load_dataset(DATA_PATH)
     feedback_df = load_feedback_data(FEEDBACK_PATH) if with_feedback else None
 
-    # 2. Preprocess (labels are normalised inside)
-    X, y = preprocess_data(df, feedback_df)
+    X, y, raw_rows, dedup_rows = preprocess_data(df, feedback_df)
     feature_columns = X.columns.tolist()
-    logger.info(f"Feature columns: {len(feature_columns)}")
 
-    # 3. Encode labels
     label_encoder = LabelEncoder()
     y_enc = label_encoder.fit_transform(y)
-    logger.info(f"Unique diseases: {len(label_encoder.classes_)}")
-    # Log the first few labels to verify they are clean
-    logger.info(f"Sample disease labels (first 5): {label_encoder.classes_[:5].tolist()}")
+    logger.info(f"Features: {len(feature_columns)}, Unique diseases: {len(label_encoder.classes_)}")
 
-    # 4. Split data (stratified)
-    X_temp, X_test, y_temp, y_test = train_test_split(
+    # Stratified train/test split on deduplicated rows
+    X_train, X_test, y_train, y_test = train_test_split(
         X, y_enc, test_size=TEST_SIZE, random_state=RANDOM_SEED, stratify=y_enc
     )
-    X_train, X_val, y_train, y_val = train_test_split(
-        X_temp, y_temp, test_size=VALIDATION_SIZE, random_state=RANDOM_SEED, stratify=y_temp
-    )
-    logger.info(f"Training: {len(X_train)}, Validation: {len(X_val)}, Test: {len(X_test)}")
+    logger.info(f"Training: {len(X_train)}, Test: {len(X_test)}")
 
-    # 5. Train model
-    model, val_acc = train_model(X_train, y_train, X_val, y_val)
+    # Choose calibration CV folds based on smallest class count in X_train
+    min_train_class = int(pd.Series(y_train).value_counts().min())
+    cal_cv = max(2, min(CALIBRATION_CV, min_train_class))
+    logger.info(f"Training CalibratedClassifierCV (method=sigmoid, cv={cal_cv})...")
 
-    # 6. Evaluate on test set
+    model = build_classifier(cv_folds=cal_cv)
+    model.fit(X_train, y_train)
+
     metrics, report = evaluate_model(model, X_test, y_test, label_encoder)
 
-    # 7. Save artifacts
-    save_artifacts(model, label_encoder, feature_columns, metrics, report, val_acc)
+    # Cross-validation on deduplicated dataset
+    min_all_class = int(pd.Series(y_enc).value_counts().min())
+    cv_splits = max(2, min(5, min_all_class))
+    skf = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=RANDOM_SEED)
+    base_cv_rf = RandomForestClassifier(
+        n_estimators=N_ESTIMATORS,
+        max_depth=MAX_DEPTH,
+        random_state=RANDOM_SEED,
+        n_jobs=-1,
+        class_weight="balanced",
+    )
+    cv_scores = cross_val_score(base_cv_rf, X, y_enc, cv=skf, scoring="accuracy")
+    cv_mean, cv_std = float(cv_scores.mean()), float(cv_scores.std())
+    logger.info(f"{cv_splits}-fold CV accuracy (mean ± std): {cv_mean:.4f} ± {cv_std:.4f}")
 
-    # 8. Cross-validation
-    cv_scores = cross_val_score(model, X, y_enc, cv=5, scoring='accuracy')
-    logger.info(f"Cross-validation accuracy (mean ± std): {cv_scores.mean():.4f} ± {cv_scores.std():.4f}")
+    save_artifacts(
+        model=model,
+        label_encoder=label_encoder,
+        feature_columns=feature_columns,
+        metrics=metrics,
+        report=report,
+        cv_mean=cv_mean,
+        cv_std=cv_std,
+        raw_rows=raw_rows,
+        dedup_rows=dedup_rows,
+    )
 
     logger.info("=" * 60)
     logger.info("✅ Training pipeline completed successfully")
@@ -238,16 +298,13 @@ def train_pipeline(with_feedback: bool = False):
 
     return model, label_encoder
 
-# ============================================================
-# CLI entry point
-# ============================================================
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train the disease prediction model.")
     parser.add_argument(
         "--with-feedback",
         action="store_true",
-        help="Include feedback data for retraining"
+        help="Include feedback data for retraining",
     )
     args = parser.parse_args()
 

@@ -68,19 +68,9 @@ export default async function DashboardPage() {
     redirect("/sign-in");
   }
 
-  const [allPatients, consultations] = await Promise.all([
-    db.getPatients(session.user.id, true),
-    db.getConsultations(session.user.id),
-  ]);
-
-  const stats = {
-    totalPatients: allPatients.length,
-    totalConsultations: consultations.length,
-    urgentCases: consultations.filter((c) => c.isEmergency).length,
-    todayConsultations: consultations.filter(
-      (c) => new Date(c.createdAt).toDateString() === new Date().toDateString(),
-    ).length,
-  };
+  const { stats, recentConsultations } = await db.getDashboardSummary(
+    session.user.id,
+  );
   return (
     <div className="p-6 space-y-8">
       {/* Header */}
@@ -143,9 +133,8 @@ export default async function DashboardPage() {
           <CardTitle>Recent Consultations</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {(consultations as ConsultationWithPatient[])
-            .slice(0, 5)
-            .map((consultation) => (
+          {(recentConsultations as ConsultationWithPatient[]).map(
+            (consultation) => (
               <ActivityItem
                 key={consultation.id}
                 id={consultation.id} // ✅ pass the id
@@ -154,8 +143,9 @@ export default async function DashboardPage() {
                 time={new Date(consultation.createdAt).toLocaleDateString()}
                 status={consultation.status as StatusColorKey}
               />
-            ))}
-          {consultations.length === 0 && (
+            ),
+          )}
+          {recentConsultations.length === 0 && (
             <p className="text-sm text-muted-foreground">
               No consultations yet
             </p>

@@ -34,6 +34,10 @@ class DiagnosisItem(BaseModel):
     condition: str
     probability: float = Field(ge=0, le=1)
 
+class SymptomContribution(BaseModel):
+    symptom: str
+    importance: float = Field(ge=0, le=1)
+
 class DiagnosisResponse(BaseModel):
     patient_id: str
     triage_level: TriageLevel
@@ -43,6 +47,7 @@ class DiagnosisResponse(BaseModel):
     recommended_specialist: str
     confidence_score: float = Field(ge=0, le=1)
     treatment_urgency: Optional[str] = None
+    feature_contributions: List[SymptomContribution] = []
 
 class DiseaseExplanationResponse(BaseModel):
     name: str

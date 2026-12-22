@@ -42,6 +42,10 @@ interface DiagnosisResponse {
   recommended_specialist: string;
   confidence_score: number;
   treatment_urgency?: string;
+  feature_contributions?: {
+    symptom: string;
+    importance: number;
+  }[];
 }
 
 // Type for the diagnosis API payload
@@ -153,6 +157,7 @@ export function DiagnosisForm({
           predictedDisease: result.primary_diagnosis.condition,
           confidence: result.primary_diagnosis.probability,
           topPredictions: result.differential_diagnoses,
+          explanation: result.feature_contributions || [],
           isEmergency:
             result.triage_level === "immediate" ||
             result.triage_level === "emergency",

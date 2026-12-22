@@ -48,6 +48,10 @@ interface DiagnosisResultProps {
     recommended_specialist: string;
     confidence_score: number;
     treatment_urgency?: string;
+    feature_contributions?: {
+      symptom: string;
+      importance: number;
+    }[];
   };
 }
 
@@ -105,7 +109,7 @@ export function DiagnosisResult({ result }: DiagnosisResultProps) {
     setIsLoadingExplanation(true);
     try {
       const response = await fetch(
-        `/api/v1/disease/${encodeURIComponent(result.primary_diagnosis.condition)}/explain`,
+        `/api/disease/${encodeURIComponent(result.primary_diagnosis.condition)}/explain`,
       );
       if (!response.ok) {
         throw new Error("Failed to fetch explanation");
@@ -207,6 +211,33 @@ export function DiagnosisResult({ result }: DiagnosisResultProps) {
             </CardContent>
           </Card>
         )}
+
+        {/* Key Contributing Symptoms */}
+        {result.feature_contributions &&
+          result.feature_contributions.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg">
+                  Key Contributing Symptoms
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {result.feature_contributions.slice(0, 6).map((item) => (
+                  <div key={item.symptom} className="space-y-1">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="capitalize">
+                        {item.symptom.replace(/_/g, " ")}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {(item.importance * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    <Progress value={item.importance * 100} className="h-1.5" />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
         {/* Specialist */}
         {result.recommended_specialist && (

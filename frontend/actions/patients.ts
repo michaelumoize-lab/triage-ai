@@ -79,7 +79,7 @@ export async function createPatient(formData: FormData) {
   const rawData = parsePatientFormData(formData);
   const validated = createPatientSchema.parse(rawData);
 
-  await db.createPatient({
+  const patient = await db.createPatient({
     userId: session.user.id,
     name: validated.name,
     age: validated.age,
@@ -91,6 +91,14 @@ export async function createPatient(formData: FormData) {
     allergies: validated.allergies,
     chronicConditions: validated.chronicConditions,
     medications: validated.medications,
+  });
+
+  await db.createAuditLog({
+    userId: session.user.id,
+    action: "CREATE",
+    entityType: "Patient",
+    entityId: patient.id,
+    changes: { name: validated.name },
   });
 
   revalidatePath("/patients");
@@ -140,6 +148,14 @@ export async function updatePatient(patientId: string, formData: FormData) {
 
   await db.updatePatient(patientId, session.user.id, updateData);
 
+  await db.createAuditLog({
+    userId: session.user.id,
+    action: "UPDATE",
+    entityType: "Patient",
+    entityId: patientId,
+    changes: JSON.parse(JSON.stringify(updateData)),
+  });
+
   revalidatePath(`/patients/${patientId}`);
   revalidatePath("/patients");
   return { success: true };
@@ -154,6 +170,13 @@ export async function archivePatient(patientId: string) {
   if (!session) throw new Error("Unauthorized");
 
   await db.archivePatient(patientId, session.user.id);
+  await db.createAuditLog({
+    userId: session.user.id,
+    action: "ARCHIVE",
+    entityType: "Patient",
+    entityId: patientId,
+    changes: { isArchived: true },
+  });
   revalidatePath("/patients");
   return { success: true };
 }
@@ -170,6 +193,14 @@ export async function unarchivePatient(patientId: string) {
 
   await db.updatePatient(patientId, session.user.id, {
     isArchived: false,
+  });
+
+  await db.createAuditLog({
+    userId: session.user.id,
+    action: "UNARCHIVE",
+    entityType: "Patient",
+    entityId: patientId,
+    changes: { isArchived: false },
   });
 
   revalidatePath("/patients");

@@ -30,7 +30,7 @@ class DiseaseService:
         # 3. Generate via LLM
         try:
             logger.info(f"Generating explanation for disease: {disease_name}")
-            explanation = llm_client.generate_disease_explanation(disease_name)
+            explanation = await llm_client.generate_disease_explanation(disease_name)
 
             # Convert symptoms to Json
             symptoms = explanation.get("symptoms", [])
