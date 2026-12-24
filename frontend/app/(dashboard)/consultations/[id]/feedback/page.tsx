@@ -1,8 +1,8 @@
-// app/(dashboard)/consultations/[id]/feedback/page.tsx
 import { getServerSession } from "@/lib/session";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { FeedbackForm } from "./_components/feedback-form";
 
 export const dynamic = "force-dynamic";
@@ -24,18 +24,27 @@ export default async function FeedbackPage({ params }: { params: PageParams }) {
     notFound();
   }
 
-  // Check if feedback already exists
   const existingFeedback = await db.getFeedbackByConsultationId(id);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">
-          AI Diagnosis Feedback
-        </h1>
-        <p className="text-muted-foreground">
-          Help us improve the AI by providing feedback on the diagnosis
-        </p>
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div className="space-y-2">
+        <Link
+          href={`/consultations/${consultation.id}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Consultation
+        </Link>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+            Model Accuracy Feedback
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Verify or correct the AI prediction to improve future model
+            calibration.
+          </p>
+        </div>
       </div>
 
       <FeedbackForm

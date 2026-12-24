@@ -1,89 +1,88 @@
-"use client";
+import {
+  Zap,
+  Shield,
+  Activity,
+  Users,
+  GitFork,
+  BookOpen,
+} from "lucide-react";
 
-import { Zap, Shield, TrendingUp, Users, Workflow, Lock } from "lucide-react";
-
-interface FeatureCardProps {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}
-
-function FeatureCard({ icon, title, description }: FeatureCardProps) {
-  return (
-    <div className="p-6 rounded-lg border border-border bg-card/50 hover:bg-card transition-colors group">
-      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary/20 transition-colors">
-        {icon}
-      </div>
-      <h3 className="text-lg font-semibold text-foreground mb-2">{title}</h3>
-      <p className="text-foreground/70 text-sm leading-relaxed">
-        {description}
-      </p>
-    </div>
-  );
-}
+const features = [
+  {
+    icon: Zap,
+    title: "Calibrated Differential Diagnosis",
+    description:
+      "Sigmoid-calibrated Random Forest predictions across 41 conditions and 132 symptoms with ranked top-3 differentials.",
+  },
+  {
+    icon: Activity,
+    title: "Deterministic 5-Level Triage",
+    description:
+      "Immediate, Emergency, Urgent, Semi-Urgent, and Non-Urgent classification combining red flags and patient context.",
+  },
+  {
+    icon: Shield,
+    title: "Explainable Feature Contributions",
+    description:
+      "Inspect normalized per-symptom importance scores on every prediction so clinicians can audit why a condition ranked first.",
+  },
+  {
+    icon: Users,
+    title: "Unified Patient Records",
+    description:
+      "Track demographics, allergies, chronic conditions, active medications, and full consultation timelines in one workspace.",
+  },
+  {
+    icon: GitFork,
+    title: "Specialist Routing & Feedback",
+    description:
+      "Surface recommended specialty referrals and capture clinician corrections that feed back into audited model retraining.",
+  },
+  {
+    icon: BookOpen,
+    title: "Cached AI Clinical Reference",
+    description:
+      "Pull structured condition summaries, typical presentations, and management overviews on demand with database caching.",
+  },
+];
 
 export function Features() {
-  const features = [
-    {
-      icon: <Zap className="h-6 w-6 text-primary" />,
-      title: "Real-Time Predictions",
-      description:
-        "Get instant differential diagnoses based on patient symptoms. No waiting for results.",
-    },
-    {
-      icon: <Shield className="h-6 w-6 text-primary" />,
-      title: "Clinically Trained",
-      description:
-        "Trained on 4,961 clinical cases with strong test‑set performance. Designed as a decision‑support tool – not a standalone diagnostic device.",
-    },
-    {
-      icon: <TrendingUp className="h-6 w-6 text-primary" />,
-      title: "Triage Intelligence",
-      description:
-        "Automatic triage level assignment: Immediate, Emergency, Urgent, Semi-Urgent, or Non-Urgent.",
-    },
-    {
-      icon: <Users className="h-6 w-6 text-primary" />,
-      title: "Patient Management",
-      description:
-        "Keep complete patient histories, track consultations, and manage medical records in one place.",
-    },
-    {
-      icon: <Workflow className="h-6 w-6 text-primary" />,
-      title: "Specialist Routing",
-      description:
-        "Get recommended specialists based on diagnosis. Route patients efficiently across departments.",
-    },
-    {
-      icon: <Lock className="h-6 w-6 text-primary" />,
-      title: "Enterprise‑Ready Security",
-      description:
-        "Built with security and privacy in mind. Suitable for clinical environments with proper deployment and compliance measures.",
-    },
-  ];
-
   return (
-    <section id="features" className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/20">
-      <div className="max-w-7xl mx-auto">
-        <div className="mb-16">
-          <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">
-            Clinical Precision, Delivered
+    <section id="features" className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto">
+        <div className="max-w-2xl mb-14 space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Capabilities
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            Built for clinical clarity, not noise.
           </h2>
-          <p className="text-lg text-foreground/70 max-w-2xl">
-            TriageAI combines machine learning with clinical best practices to
-            support faster, more confident patient assessments.
+          <p className="text-base text-muted-foreground">
+            Every surface is structured to surface urgency, differentials, and
+            supporting evidence without burying clinicians in walls of text.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((feature, idx) => (
-            <FeatureCard
-              key={idx}
-              icon={feature.icon}
-              title={feature.title}
-              description={feature.description}
-            />
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {features.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <div
+                key={feature.title}
+                className="group rounded-xl border border-border/80 bg-card p-6 shadow-2xs hover:border-border transition-colors"
+              >
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary mb-4">
+                  <Icon className="h-4.5 w-4.5" />
+                </div>
+                <h3 className="text-base font-semibold text-foreground mb-1.5">
+                  {feature.title}
+                </h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {feature.description}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

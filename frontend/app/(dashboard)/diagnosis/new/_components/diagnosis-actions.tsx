@@ -1,4 +1,3 @@
-// app/(dashboard)/diagnosis/new/_components/diagnosis-actions.tsx
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -16,24 +15,40 @@ export function DiagnosisActions({
   isSaving,
 }: DiagnosisActionsProps) {
   return (
-    <div className="flex flex-wrap gap-3">
-      <Button onClick={onSave} disabled={isSaving} className="min-w-[140px]">
-        {isSaving ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Saving...
-          </>
-        ) : (
-          <>
-            <Save className="mr-2 h-4 w-4" />
-            Save Diagnosis
-          </>
-        )}
-      </Button>
-      <Button variant="outline" onClick={onRetry} disabled={isSaving}>
-        <RotateCcw className="mr-2 h-4 w-4" />
-        Start New Diagnosis
-      </Button>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-5 py-4 shadow-2xs">
+      <p className="text-xs text-muted-foreground">
+        Save this assessment to attach it to the patient&apos;s consultation
+        history.
+      </p>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRetry}
+          disabled={isSaving}
+        >
+          <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+          Start Over
+        </Button>
+        <Button
+          size="sm"
+          onClick={onSave}
+          disabled={isSaving}
+          className="min-w-[150px]"
+        >
+          {isSaving ? (
+            <>
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              Saving...
+            </>
+          ) : (
+            <>
+              <Save className="mr-1.5 h-3.5 w-3.5" />
+              Save Consultation
+            </>
+          )}
+        </Button>
+      </div>
     </div>
   );
 }

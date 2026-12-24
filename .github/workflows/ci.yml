@@ -38,6 +38,8 @@ jobs:
   frontend:
     name: Frontend Lint & Typecheck
     runs-on: ubuntu-latest
+    env:
+      DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/triageai"
     defaults:
       run:
         working-directory: frontend

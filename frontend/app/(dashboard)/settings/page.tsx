@@ -1,4 +1,3 @@
-// app/(dashboard)/settings/page.tsx
 import { getServerSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { SettingsForm } from "./_components/settings-form";
@@ -13,11 +12,13 @@ export default async function SettingsPage() {
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground">
-          Manage your profile and account settings
+        <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+          Settings
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Manage your clinician profile, specialty details, and account security.
         </p>
       </div>
 

@@ -1,9 +1,14 @@
-// app/(dashboard)/consultations/[id]/_components/consultation-detail.tsx
 "use client";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,17 +29,21 @@ import {
 } from "@/actions/consultations";
 import {
   Calendar,
-  User as UserIcon,
   Stethoscope,
   AlertTriangle,
-  CheckCircle,
+  CheckCircle2,
+  XCircle,
   FileText,
   Brain,
   Activity,
-  Edit,
+  Pencil,
   X,
   BookOpen,
   Loader2,
+  ShieldAlert,
+  BarChart3,
+  MessageSquarePlus,
+  User as UserIcon,
 } from "lucide-react";
 import type { Consultation, Patient, User, Symptom } from "@prisma/client";
 import Link from "next/link";
@@ -46,10 +55,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-
-// ============================================
-// TYPES
-// ============================================
+import { cn } from "@/lib/utils";
+import {
+  STATUS_META,
+  formatSymptomName,
+  getInitials,
+  type ConsultationStatus,
+} from "@/lib/clinical";
 
 type ConsultationWithRelations = Consultation & {
   patient: Patient | null;
@@ -68,9 +80,6 @@ interface ConsultationDetailProps {
   allSymptoms: Symptom[];
 }
 
-type StatusType = "PENDING" | "COMPLETED" | "CANCELLED";
-
-// Payload for re‑diagnosis API call
 type ReDiagnosePayload = {
   patient_id: string;
   symptoms: string[];
@@ -89,27 +98,21 @@ interface DiseaseExplanation {
   category?: string | null;
 }
 
-// ============================================
-// HELPERS
-// ============================================
+interface FeatureContribution {
+  symptom: string;
+  importance: number;
+}
 
-const statusLabels: Record<StatusType, string> = {
-  PENDING: "Pending",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-};
-
-const statusColors: Record<StatusType, string> = {
-  PENDING:
-    "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-400",
-  COMPLETED:
-    "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-400",
-  CANCELLED: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-400",
-};
-
-// ============================================
-// COMPONENT
-// ============================================
+function parseFeatureContributions(raw: unknown): FeatureContribution[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is FeatureContribution =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as FeatureContribution).symptom === "string" &&
+      typeof (item as FeatureContribution).importance === "number",
+  );
+}
 
 export function ConsultationDetail({
   consultation,
@@ -120,23 +123,30 @@ export function ConsultationDetail({
   const [isEditingSymptoms, setIsEditingSymptoms] = useState(false);
   const [isReDiagnosing, setIsReDiagnosing] = useState(false);
   const [notes, setNotes] = useState(consultation.doctorNotes || "");
-  const [status, setStatus] = useState<StatusType>(
-    consultation.status as StatusType,
+  const [status, setStatus] = useState<ConsultationStatus>(
+    (consultation.status as ConsultationStatus) || "PENDING",
   );
   const [actualDiagnosis, setActualDiagnosis] = useState(
     consultation.actualDiagnosis || "",
   );
 
-  // For symptom editing
   const symptomNames = (consultation.symptomNames as string[]) || [];
   const [editedSymptoms, setEditedSymptoms] = useState<string[]>(symptomNames);
 
-  // For "Learn More" feature
   const [isExplanationOpen, setIsExplanationOpen] = useState(false);
   const [explanation, setExplanation] = useState<DiseaseExplanation | null>(
     null,
   );
   const [isLoadingExplanation, setIsLoadingExplanation] = useState(false);
+
+  const statusMeta = STATUS_META[status] ?? STATUS_META.PENDING;
+  const featureContributions = parseFeatureContributions(
+    consultation.explanation,
+  );
+  const explanationText =
+    typeof consultation.explanation === "string"
+      ? consultation.explanation
+      : null;
 
   const handleSave = () => {
     startTransition(async () => {
@@ -147,7 +157,7 @@ export function ConsultationDetail({
           status,
           actualDiagnosis: actualDiagnosis || undefined,
         });
-        toast.success("Consultation updated successfully");
+        toast.success("Clinical review saved");
         router.refresh();
       } catch {
         toast.error("Failed to update consultation");
@@ -163,7 +173,6 @@ export function ConsultationDetail({
 
     setIsReDiagnosing(true);
     try {
-      // 1. Build typed payload with symptoms and demographics
       const payload: ReDiagnosePayload = {
         patient_id: consultation.patientId,
         symptoms: editedSymptoms,
@@ -179,7 +188,6 @@ export function ConsultationDetail({
         if (consultation.patient.gender) {
           payload.gender = consultation.patient.gender;
         }
-        // duration_days could be added here if stored in the consultation
       }
 
       const response = await fetch("/api/diagnose", {
@@ -195,14 +203,12 @@ export function ConsultationDetail({
 
       const result = await response.json();
 
-      // 2. Build the 132‑length symptom array
       const symptomArray = new Array(132).fill(0);
       editedSymptoms.forEach((symptomName) => {
         const symptom = allSymptoms.find((s) => s.name === symptomName);
         if (symptom) symptomArray[symptom.index] = 1;
       });
 
-      // 3. Save the updated diagnosis
       await updateConsultationWithNewDiagnosis({
         consultationId: consultation.id,
         symptoms: symptomArray,
@@ -217,7 +223,7 @@ export function ConsultationDetail({
         emergencySymptoms: result.red_flags || [],
       });
 
-      toast.success("Diagnosis re-run successfully");
+      toast.success("Diagnosis updated with new symptoms");
       router.refresh();
       setIsEditingSymptoms(false);
     } catch (error) {
@@ -231,7 +237,6 @@ export function ConsultationDetail({
 
   const handleToggleEdit = () => {
     if (isEditingSymptoms) {
-      // Cancel: reset to original symptoms and close editor
       setEditedSymptoms(symptomNames);
     }
     setIsEditingSymptoms(!isEditingSymptoms);
@@ -245,23 +250,23 @@ export function ConsultationDetail({
 
     const diseaseName = consultation.predictedDisease;
     if (!diseaseName) {
-      toast.error("No disease to explain");
+      toast.error("No condition available to explain");
       return;
     }
 
-    const url = `/api/disease/${encodeURIComponent(diseaseName)}/explain`;
     setIsLoadingExplanation(true);
     try {
-      const response = await fetch(url);
+      const response = await fetch(
+        `/api/disease/${encodeURIComponent(diseaseName)}/explain`,
+      );
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       const data = await response.json();
       setExplanation(data);
       setIsExplanationOpen(true);
-    } catch (error) {
-      console.error("Error fetching explanation:", error);
-      toast.error("Could not load disease explanation. Please try again.");
+    } catch {
+      toast.error("Could not load clinical reference. Please try again.");
     } finally {
       setIsLoadingExplanation(false);
     }
@@ -273,411 +278,507 @@ export function ConsultationDetail({
       probability: number;
     }>) || [];
 
+  const patientName = consultation.patient?.name || "Unknown Patient";
+
   return (
     <>
       <div className="space-y-6">
-        {/* Summary Card */}
-        <Card>
-          <CardContent className="p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Calendar className="h-4 w-4" />
-                  {new Date(consultation.createdAt).toLocaleString()}
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <UserIcon className="h-4 w-4 text-muted-foreground" />
-                  <span className="font-medium">
-                    {consultation.patient?.name || "Unknown Patient"}
-                  </span>
-                </div>
-                {consultation.doctor && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Stethoscope className="h-4 w-4" />
-                    Dr. {consultation.doctor.name}
-                    {consultation.doctor.specialty &&
-                      ` • ${consultation.doctor.specialty}`}
-                  </div>
-                )}
+        {/* Top Summary Strip */}
+        <Card className="border-border/80 shadow-2xs">
+          <CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary text-sm font-semibold">
+                {getInitials(patientName)}
               </div>
-              <div className="flex flex-wrap gap-2">
-                {consultation.isEmergency && (
-                  <Badge variant="destructive">🚨 Emergency</Badge>
-                )}
-                <Badge className={statusColors[status]}>
-                  {statusLabels[status]}
-                </Badge>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/patients/${consultation.patientId}`}
+                    className="text-base font-semibold text-foreground hover:text-primary transition-colors truncate"
+                  >
+                    {patientName}
+                  </Link>
+                  {consultation.isEmergency && (
+                    <Badge variant="destructive" className="text-[11px]">
+                      <AlertTriangle className="h-3 w-3" />
+                      Emergency Flag
+                    </Badge>
+                  )}
+                  <Badge
+                    variant="outline"
+                    className={cn("font-medium", statusMeta.badgeClass)}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        statusMeta.dotClass,
+                      )}
+                    />
+                    {statusMeta.label}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mt-1">
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Calendar className="h-3.5 w-3.5" />
+                    {new Date(consultation.createdAt).toLocaleString()}
+                  </span>
+                  {consultation.doctor && (
+                    <span className="inline-flex items-center gap-1">
+                      <Stethoscope className="h-3.5 w-3.5" />
+                      Dr. {consultation.doctor.name}
+                      {consultation.doctor.specialty &&
+                        ` · ${consultation.doctor.specialty}`}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">
-                  Confidence Score
-                </p>
-                <div className="flex items-center gap-3 mt-1">
-                  <Progress
-                    value={(consultation.confidence || 0) * 100}
-                    className="h-2 flex-1"
-                  />
-                  <span className="text-sm font-medium">
-                    {((consultation.confidence || 0) * 100).toFixed(0)}%
-                  </span>
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Status</p>
-                <Badge className={statusColors[status]}>
-                  {statusLabels[status]}
-                </Badge>
-              </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href={`/patients/${consultation.patientId}`}>
+                <Button variant="outline" size="sm" className="h-8 text-xs">
+                  <UserIcon className="mr-1.5 h-3.5 w-3.5" />
+                  Patient Record
+                </Button>
+              </Link>
+              <Link href={`/consultations/${consultation.id}/feedback`}>
+                <Button variant="outline" size="sm" className="h-8 text-xs">
+                  <MessageSquarePlus className="mr-1.5 h-3.5 w-3.5" />
+                  {consultation.feedback ? "Edit Feedback" : "Give Feedback"}
+                </Button>
+              </Link>
             </div>
           </CardContent>
         </Card>
 
-        {/* Primary Diagnosis */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Brain className="h-5 w-5 text-primary" />
-              AI Diagnosis
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <p className="text-sm text-muted-foreground">Predicted Disease</p>
-              <p className="text-2xl font-bold">
-                {consultation.predictedDisease || "Not available"}
-              </p>
-              {consultation.predictedDisease && (
+        {/* Red Flag Alert */}
+        {consultation.emergencySymptoms &&
+          consultation.emergencySymptoms.length > 0 && (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/[0.05] p-4 sm:p-5 space-y-2.5">
+              <div className="flex items-center gap-2 text-destructive">
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <h2 className="text-sm font-semibold">
+                  Red Flag Symptoms Identified
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {consultation.emergencySymptoms.map((flag, index) => (
+                  <Badge key={index} variant="destructive" className="text-xs">
+                    <AlertTriangle className="h-3 w-3" />
+                    {formatSymptomName(flag)}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+        {/* Main 2-Column Split */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Left: AI Output, Symptoms, Feedback (2 cols) */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* AI Diagnosis */}
+            <Card className="border-border/80 shadow-2xs">
+              <CardHeader className="pb-4 border-b border-border/60 flex flex-row items-start justify-between gap-4 space-y-0">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                    <Brain className="h-4 w-4 text-primary" />
+                    AI Differential Assessment
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Calibrated prediction from presenting symptom vector
+                  </CardDescription>
+                </div>
+                {consultation.predictedDisease && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLearnMore}
+                    disabled={isLoadingExplanation}
+                    className="h-8 text-xs shrink-0"
+                  >
+                    {isLoadingExplanation ? (
+                      <>
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        Loading...
+                      </>
+                    ) : (
+                      <>
+                        <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+                        Clinical Reference
+                      </>
+                    )}
+                  </Button>
+                )}
+              </CardHeader>
+
+              <CardContent className="p-5 sm:p-6 space-y-6">
+                <div className="space-y-2.5">
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Primary Predicted Condition
+                  </p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-2xl font-semibold tracking-tight">
+                      {consultation.predictedDisease || "Not available"}
+                    </p>
+                    {consultation.confidence !== null && (
+                      <span className="font-mono text-sm font-semibold tabular-nums text-primary">
+                        {(consultation.confidence * 100).toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                  {consultation.confidence !== null && (
+                    <Progress
+                      value={consultation.confidence * 100}
+                      className="h-2"
+                    />
+                  )}
+                </div>
+
+                {topPredictions.length > 0 && (
+                  <div className="space-y-3 pt-5 border-t border-border/60">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      Differential Ranking
+                    </p>
+                    <div className="space-y-3">
+                      {topPredictions.map((pred, index) => (
+                        <div key={index} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-sm gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono text-[11px] text-muted-foreground w-4">
+                                0{index + 1}
+                              </span>
+                              <span className="font-medium truncate">
+                                {pred.condition}
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
+                              {(pred.probability * 100).toFixed(1)}%
+                            </span>
+                          </div>
+                          <Progress
+                            value={pred.probability * 100}
+                            className="h-1.5"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {featureContributions.length > 0 && (
+                  <div className="space-y-3 pt-5 border-t border-border/60">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <BarChart3 className="h-3.5 w-3.5" />
+                      Key Contributing Symptoms
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {featureContributions.slice(0, 6).map((item) => (
+                        <div
+                          key={item.symptom}
+                          className="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-medium truncate">
+                              {formatSymptomName(item.symptom)}
+                            </span>
+                            <span className="font-mono tabular-nums text-muted-foreground">
+                              {(item.importance * 100).toFixed(0)}%
+                            </span>
+                          </div>
+                          <Progress
+                            value={item.importance * 100}
+                            className="h-1.5"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {explanationText && (
+                  <div className="space-y-1.5 pt-5 border-t border-border/60">
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                      Model Notes
+                    </p>
+                    <p className="text-sm text-foreground/90 leading-relaxed">
+                      {explanationText}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Symptoms Card with inline Edit */}
+            <Card className="border-border/80 shadow-2xs">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4 border-b border-border/60">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                    <Activity className="h-4 w-4 text-muted-foreground" />
+                    Documented Symptoms ({symptomNames.length})
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Edit symptoms to re-run triage and update differentials
+                  </CardDescription>
+                </div>
                 <Button
-                  type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  onClick={handleLearnMore}
-                  disabled={isLoadingExplanation}
-                  className="mt-2 gap-1 text-muted-foreground hover:text-foreground"
+                  onClick={handleToggleEdit}
+                  className="h-8 text-xs gap-1.5"
                 >
-                  {isLoadingExplanation ? (
+                  {isEditingSymptoms ? (
                     <>
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      Loading...
+                      <X className="h-3.5 w-3.5" />
+                      Cancel
                     </>
                   ) : (
                     <>
-                      <BookOpen className="h-3 w-3" />
-                      Learn More
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit Symptoms
                     </>
                   )}
                 </Button>
-              )}
-            </div>
-
-            {topPredictions.length > 0 && (
-              <div>
-                <p className="text-sm text-muted-foreground mb-2">
-                  Top Predictions
-                </p>
-                <div className="space-y-2">
-                  {topPredictions.map((pred, index) => (
-                    <div key={index} className="flex items-center gap-3">
-                      <span className="text-sm min-w-[120px]">
-                        {pred.condition}
-                      </span>
-                      <Progress
-                        value={pred.probability * 100}
-                        className="h-2 flex-1"
-                      />
-                      <span className="text-sm font-medium min-w-[40px]">
-                        {(pred.probability * 100).toFixed(0)}%
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {consultation.explanation && (
-              <div>
-                <p className="text-sm text-muted-foreground">Explanation</p>
-                <p className="text-sm mt-1">
-                  {typeof consultation.explanation === "string"
-                    ? consultation.explanation
-                    : JSON.stringify(consultation.explanation)}
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Symptoms – with Edit mode */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Activity className="h-5 w-5 text-muted-foreground" />
-              Selected Symptoms
-            </CardTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleToggleEdit}
-              className="gap-1"
-            >
-              {isEditingSymptoms ? (
-                <>
-                  <X className="h-4 w-4" />
-                  Cancel
-                </>
-              ) : (
-                <>
-                  <Edit className="h-4 w-4" />
-                  Edit
-                </>
-              )}
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {isEditingSymptoms ? (
-              <div className="space-y-4">
-                <SymptomSelector
-                  symptoms={allSymptoms}
-                  selectedSymptoms={editedSymptoms}
-                  onToggle={(symptomName) => {
-                    setEditedSymptoms((prev) =>
-                      prev.includes(symptomName)
-                        ? prev.filter((s) => s !== symptomName)
-                        : [...prev, symptomName],
-                    );
-                  }}
-                  onSubmit={handleReDiagnose}
-                  isLoading={isReDiagnosing}
-                  selectedCount={editedSymptoms.length}
-                />
-                <div className="text-sm text-muted-foreground">
-                  {editedSymptoms.length} symptoms selected
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {symptomNames.length > 0 ? (
-                  symptomNames.map((symptom) => (
-                    <Badge key={symptom} variant="secondary">
-                      {symptom.replace(/_/g, " ")}
-                    </Badge>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No symptoms recorded
-                  </p>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Red Flags */}
-        {consultation.emergencySymptoms &&
-          consultation.emergencySymptoms.length > 0 && (
-            <Card className="border-red-200 dark:border-red-800">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-lg text-red-600 dark:text-red-400">
-                  <AlertTriangle className="h-5 w-5" />
-                  Red Flags
-                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <ul className="list-disc list-inside space-y-1">
-                  {consultation.emergencySymptoms.map((flag, index) => (
-                    <li
-                      key={index}
-                      className="text-sm text-red-600 dark:text-red-400"
-                    >
-                      {flag.replace(/_/g, " ")}
-                    </li>
-                  ))}
-                </ul>
+              <CardContent className="p-5 sm:p-6">
+                {isEditingSymptoms ? (
+                  <SymptomSelector
+                    symptoms={allSymptoms}
+                    selectedSymptoms={editedSymptoms}
+                    onToggle={(symptomName) => {
+                      setEditedSymptoms((prev) =>
+                        prev.includes(symptomName)
+                          ? prev.filter((s) => s !== symptomName)
+                          : [...prev, symptomName],
+                      );
+                    }}
+                    onClearAll={() => setEditedSymptoms([])}
+                    onSubmit={handleReDiagnose}
+                    isLoading={isReDiagnosing}
+                    selectedCount={editedSymptoms.length}
+                    submitLabel="Re-run Diagnosis"
+                  />
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {symptomNames.length > 0 ? (
+                      symptomNames.map((symptom) => (
+                        <Badge
+                          key={symptom}
+                          variant="secondary"
+                          className="text-xs py-1 px-2.5 h-auto"
+                        >
+                          {formatSymptomName(symptom)}
+                        </Badge>
+                      ))
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        No symptoms recorded for this consultation.
+                      </p>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
-          )}
 
-        {/* Feedback */}
-        {consultation.feedback && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <CheckCircle className="h-5 w-5 text-green-600" />
-                Doctor&apos;s Feedback
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex items-center gap-4">
-                <Badge
-                  variant={
-                    consultation.feedback.wasCorrect ? "default" : "destructive"
-                  }
-                >
-                  {consultation.feedback.wasCorrect
-                    ? "✅ Correct"
-                    : "❌ Incorrect"}
-                </Badge>
-                {consultation.feedback.confidenceRating && (
-                  <span className="text-sm text-muted-foreground">
-                    Confidence: {consultation.feedback.confidenceRating}/5
-                  </span>
-                )}
-              </div>
-              {consultation.feedback.actualDisease && (
-                <p className="text-sm">
-                  <span className="font-medium">Actual Disease:</span>{" "}
-                  {consultation.feedback.actualDisease}
-                </p>
-              )}
-              {consultation.feedback.comments && (
-                <p className="text-sm text-muted-foreground">
-                  {consultation.feedback.comments}
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        )}
+            {/* Recorded Feedback */}
+            {consultation.feedback && (
+              <Card className="border-border/80 shadow-2xs">
+                <CardHeader className="pb-3 border-b border-border/60">
+                  <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                    {consultation.feedback.wasCorrect ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-destructive" />
+                    )}
+                    Clinician Feedback
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-5 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Badge
+                      variant={
+                        consultation.feedback.wasCorrect
+                          ? "success"
+                          : "destructive"
+                      }
+                    >
+                      {consultation.feedback.wasCorrect
+                        ? "AI Prediction Confirmed"
+                        : "Corrected by Clinician"}
+                    </Badge>
+                    {consultation.feedback.confidenceRating && (
+                      <Badge variant="outline" className="font-mono text-xs">
+                        Clinician Confidence:{" "}
+                        {consultation.feedback.confidenceRating}/5
+                      </Badge>
+                    )}
+                  </div>
+                  {consultation.feedback.actualDisease && (
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">
+                        Final Condition:{" "}
+                      </span>
+                      <span className="font-medium text-foreground">
+                        {consultation.feedback.actualDisease}
+                      </span>
+                    </p>
+                  )}
+                  {consultation.feedback.comments && (
+                    <p className="text-sm text-muted-foreground leading-relaxed rounded-lg bg-muted/40 p-3">
+                      {consultation.feedback.comments}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
 
-        {/* Doctor's Notes & Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <FileText className="h-5 w-5 text-muted-foreground" />
-              Clinical Review
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="actualDiagnosis">
-                Actual Diagnosis (if different from AI)
-              </Label>
-              <Input
-                id="actualDiagnosis"
-                placeholder="Enter the final diagnosis"
-                value={actualDiagnosis}
-                onChange={(e) => setActualDiagnosis(e.target.value)}
-              />
-            </div>
+          {/* Right Column: Sticky Clinical Review Form */}
+          <div className="lg:col-span-1 lg:sticky lg:top-20">
+            <Card className="border-border/80 shadow-2xs">
+              <CardHeader className="pb-4 border-b border-border/60">
+                <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                  <FileText className="h-4 w-4 text-muted-foreground" />
+                  Clinical Review
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Document your final impression and status
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="actualDiagnosis" className="text-xs">
+                    Final Diagnosis (if different)
+                  </Label>
+                  <Input
+                    id="actualDiagnosis"
+                    placeholder="Enter confirmed diagnosis"
+                    value={actualDiagnosis}
+                    onChange={(e) => setActualDiagnosis(e.target.value)}
+                  />
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="notes">Doctor&apos;s Notes</Label>
-              <Textarea
-                id="notes"
-                placeholder="Add your clinical notes..."
-                rows={4}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="status" className="text-xs">
+                    Consultation Status
+                  </Label>
+                  <Select
+                    value={status}
+                    onValueChange={(val) =>
+                      setStatus(val as ConsultationStatus)
+                    }
+                  >
+                    <SelectTrigger id="status" className="w-full">
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PENDING">Pending</SelectItem>
+                      <SelectItem value="COMPLETED">Completed</SelectItem>
+                      <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="status">Status</Label>
-              <Select
-                value={status}
-                onValueChange={(val) => setStatus(val as StatusType)}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PENDING">Pending</SelectItem>
-                  <SelectItem value="COMPLETED">Completed</SelectItem>
-                  <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="notes" className="text-xs">
+                    Clinical Notes
+                  </Label>
+                  <Textarea
+                    id="notes"
+                    placeholder="Physical exam findings, plan, follow-up..."
+                    rows={5}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
 
-            <div className="flex flex-wrap gap-3 pt-2">
-              <Button onClick={handleSave} disabled={isPending}>
-                {isPending ? "Saving..." : "Save Changes"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  router.push(`/patients/${consultation.patientId}`)
-                }
-              >
-                View Patient
-              </Button>
-              {!consultation.feedback ? (
-                <Link href={`/consultations/${consultation.id}/feedback`}>
-                  <Button variant="outline">Submit Feedback</Button>
-                </Link>
-              ) : (
                 <Button
-                  variant="outline"
-                  onClick={() =>
-                    router.push(`/consultations/${consultation.id}/feedback`)
-                  }
+                  onClick={handleSave}
+                  disabled={isPending}
+                  className="w-full"
                 >
-                  Update Feedback
+                  {isPending && (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  )}
+                  {isPending ? "Saving..." : "Save Review"}
                 </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </div>
 
-      {/* Explanation Dialog */}
+      {/* Clinical Reference Dialog */}
       <Dialog open={isExplanationOpen} onOpenChange={setIsExplanationOpen}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">
-              {explanation?.name || consultation.predictedDisease || "Disease"}
+        <DialogContent className="max-w-2xl max-h-[82vh] overflow-y-auto">
+          <DialogHeader className="pb-3 border-b border-border/60">
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-[11px]">
+                Clinical Reference
+              </Badge>
+              {explanation?.category && (
+                <Badge variant="outline" className="text-[11px]">
+                  {explanation.category}
+                </Badge>
+              )}
+            </div>
+            <DialogTitle className="text-xl font-semibold pt-1">
+              {explanation?.name || consultation.predictedDisease || "Condition"}
             </DialogTitle>
-            {explanation?.category && (
-              <DialogDescription className="text-sm text-muted-foreground">
-                Category: {explanation.category}
-              </DialogDescription>
-            )}
+            <DialogDescription className="text-xs">
+              AI-synthesized clinical summary for educational and decision-support
+              review.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+
+          <div className="space-y-5 pt-2">
             {explanation?.description && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Overview
                 </h4>
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed text-foreground/90">
                   {explanation.description}
                 </p>
               </div>
             )}
             {explanation?.symptoms && explanation.symptoms.length > 0 && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
-                  Common Symptoms
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Common Presentations
                 </h4>
-                <ul className="list-disc list-inside text-sm space-y-1">
+                <div className="flex flex-wrap gap-1.5">
                   {explanation.symptoms.map((symptom) => (
-                    <li key={symptom}>{symptom}</li>
+                    <Badge key={symptom} variant="secondary">
+                      {symptom}
+                    </Badge>
                   ))}
-                </ul>
+                </div>
               </div>
             )}
             {explanation?.treatment && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
-                  Treatment
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Typical Management
                 </h4>
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed text-foreground/90">
                   {explanation.treatment}
                 </p>
               </div>
             )}
             {explanation?.specialist && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3.5 flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
                   Recommended Specialist
-                </h4>
-                <p className="text-sm font-medium">{explanation.specialist}</p>
+                </span>
+                <span className="text-sm font-semibold text-foreground">
+                  {explanation.specialist}
+                </span>
               </div>
             )}
             {!explanation && (
-              <div className="text-center py-8 text-muted-foreground">
-                No explanation available.
+              <div className="text-center py-8 text-sm text-muted-foreground">
+                No reference details available.
               </div>
             )}
           </div>

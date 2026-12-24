@@ -1,22 +1,22 @@
-// app/(dashboard)/consultations/[id]/feedback/_components/feedback-form.tsx
 "use client";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { submitFeedback } from "@/actions/feedback";
+import { cn } from "@/lib/utils";
 import type { Consultation, Patient, Feedback } from "@prisma/client";
 
 interface FeedbackFormProps {
@@ -25,6 +25,14 @@ interface FeedbackFormProps {
   };
   existingFeedback: Feedback | null;
 }
+
+const CONFIDENCE_OPTIONS = [
+  { value: "1", label: "1", caption: "Very Low" },
+  { value: "2", label: "2", caption: "Low" },
+  { value: "3", label: "3", caption: "Moderate" },
+  { value: "4", label: "4", caption: "High" },
+  { value: "5", label: "5", caption: "Very High" },
+];
 
 export function FeedbackForm({
   consultation,
@@ -37,7 +45,7 @@ export function FeedbackForm({
     existingFeedback?.wasCorrect ?? undefined,
   );
   const [actualDisease, setActualDisease] = useState<string>(
-    existingFeedback?.actualDisease ?? "",
+    existingFeedback?.actualDisease ?? consultation.predictedDisease ?? "",
   );
   const [confidenceRating, setConfidenceRating] = useState<string>(
     existingFeedback?.confidenceRating?.toString() ?? "",
@@ -50,12 +58,12 @@ export function FeedbackForm({
     e.preventDefault();
 
     if (wasCorrect === undefined) {
-      toast.error("Please indicate if the AI diagnosis was correct");
+      toast.error("Please indicate whether the AI prediction was accurate");
       return;
     }
 
     if (!actualDisease.trim()) {
-      toast.error("Please enter the actual disease");
+      toast.error("Please enter the confirmed diagnosis");
       return;
     }
 
@@ -66,7 +74,7 @@ export function FeedbackForm({
           wasCorrect,
           actualDisease: actualDisease.trim(),
           confidenceRating: confidenceRating
-            ? parseInt(confidenceRating)
+            ? parseInt(confidenceRating, 10)
             : undefined,
           comments: comments.trim() || undefined,
         });
@@ -83,118 +91,183 @@ export function FeedbackForm({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
+    <Card className="border-border/80 shadow-2xs">
+      <CardHeader className="pb-4 border-b border-border/60">
+        <CardTitle className="text-base font-semibold">
           Feedback for {consultation.patient?.name || "Patient"}
         </CardTitle>
+        <CardDescription className="text-xs">
+          {existingFeedback
+            ? "You previously submitted feedback for this case. You can update it below."
+            : "Your clinical evaluation is used for audited model retraining."}
+        </CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-4 mb-6 p-4 bg-muted/50 rounded-lg">
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <span className="text-muted-foreground">Predicted Disease:</span>
-              <span className="font-medium ml-2">
-                {consultation.predictedDisease || "N/A"}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground">Confidence:</span>
-              <span className="font-medium ml-2">
-                {consultation.confidence !== null
-                  ? `${(consultation.confidence * 100).toFixed(0)}%`
-                  : "N/A"}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground">Date:</span>
-              <span className="font-medium ml-2">
-                {new Date(consultation.createdAt).toLocaleDateString()}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground">Status:</span>
-              <span className="font-medium ml-2">{consultation.status}</span>
-            </div>
+
+      <CardContent className="p-5 sm:p-6 space-y-6">
+        {/* Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-border/60 bg-muted/30 p-4">
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Predicted
+            </p>
+            <p className="text-sm font-medium mt-0.5 truncate">
+              {consultation.predictedDisease || "N/A"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Confidence
+            </p>
+            <p className="text-sm font-mono font-medium tabular-nums mt-0.5">
+              {consultation.confidence !== null
+                ? `${(consultation.confidence * 100).toFixed(0)}%`
+                : "N/A"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Date
+            </p>
+            <p className="text-sm font-mono tabular-nums mt-0.5">
+              {new Date(consultation.createdAt).toLocaleDateString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Status
+            </p>
+            <p className="text-sm font-medium mt-0.5 capitalize">
+              {consultation.status.toLowerCase()}
+            </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Was AI Correct? */}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Binary Accuracy Choice */}
           <div className="space-y-2">
-            <Label>Was the AI diagnosis correct? *</Label>
-            <div className="flex gap-4">
+            <Label className="text-xs font-medium">
+              Was the AI primary diagnosis accurate? *
+            </Label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                className={
+                onClick={() => {
+                  setWasCorrect(true);
+                  if (!actualDisease && consultation.predictedDisease) {
+                    setActualDisease(consultation.predictedDisease);
+                  }
+                }}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all",
                   wasCorrect === true
-                    ? "px-4 py-2 rounded-lg border border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400"
-                    : "px-4 py-2 rounded-lg border border-muted hover:border-green-200"
-                }
-                onClick={() => setWasCorrect(true)}
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : "border-border/80 bg-background hover:bg-muted/40 text-foreground",
+                )}
               >
-                ✅ Yes
+                <CheckCircle2 className="h-5 w-5 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium">Yes, accurate</p>
+                  <p className="text-xs opacity-75">
+                    Matched my clinical assessment
+                  </p>
+                </div>
               </button>
+
               <button
                 type="button"
-                className={
-                  wasCorrect === false
-                    ? "px-4 py-2 rounded-lg border border-red-500 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400"
-                    : "px-4 py-2 rounded-lg border border-muted hover:border-red-200"
-                }
                 onClick={() => setWasCorrect(false)}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all",
+                  wasCorrect === false
+                    ? "border-destructive/50 bg-destructive/10 text-destructive"
+                    : "border-border/80 bg-background hover:bg-muted/40 text-foreground",
+                )}
               >
-                ❌ No
+                <XCircle className="h-5 w-5 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium">No, needs correction</p>
+                  <p className="text-xs opacity-75">
+                    Final diagnosis was different
+                  </p>
+                </div>
               </button>
             </div>
           </div>
 
-          {/* Actual Disease */}
-          <div className="space-y-2">
-            <Label htmlFor="actualDisease">Actual Disease *</Label>
+          {/* Confirmed Diagnosis */}
+          <div className="space-y-1.5">
+            <Label htmlFor="actualDisease" className="text-xs font-medium">
+              Confirmed Diagnosis *
+            </Label>
             <Input
               id="actualDisease"
-              placeholder="Enter the correct diagnosis"
+              placeholder="Enter the confirmed condition"
               value={actualDisease}
               onChange={(e) => setActualDisease(e.target.value)}
               required
             />
           </div>
 
-          {/* Confidence Rating */}
+          {/* Confidence Rating Pills */}
           <div className="space-y-2">
-            <Label htmlFor="confidenceRating">Your Confidence (1-5)</Label>
-            <Select
-              value={confidenceRating} // always a string, never undefined
-              onValueChange={(val) => setConfidenceRating(val ?? "")}
-            >
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Select rating" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">1 - Very Low</SelectItem>
-                <SelectItem value="2">2 - Low</SelectItem>
-                <SelectItem value="3">3 - Moderate</SelectItem>
-                <SelectItem value="4">4 - High</SelectItem>
-                <SelectItem value="5">5 - Very High</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="text-xs font-medium">
+              Your Diagnostic Confidence (Optional)
+            </Label>
+            <div className="grid grid-cols-5 gap-2">
+              {CONFIDENCE_OPTIONS.map((opt) => {
+                const selected = confidenceRating === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      setConfidenceRating(selected ? "" : opt.value)
+                    }
+                    className={cn(
+                      "rounded-lg border py-2 px-1 text-center transition-all",
+                      selected
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border/80 bg-background hover:bg-muted/40 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <p className="font-mono text-sm font-semibold">
+                      {opt.label}
+                    </p>
+                    <p className="text-[10px] truncate hidden sm:block">
+                      {opt.caption}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Comments */}
-          <div className="space-y-2">
-            <Label htmlFor="comments">Additional Comments</Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="comments" className="text-xs font-medium">
+              Additional Clinical Notes
+            </Label>
             <Textarea
               id="comments"
-              placeholder="Any additional feedback about the diagnosis..."
+              placeholder="Share relevant context, edge cases, or symptom nuances..."
               rows={4}
               value={comments}
               onChange={(e) => setComments(e.target.value)}
             />
           </div>
 
-          <div className="flex flex-wrap gap-4 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border/60">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push(`/consultations/${consultation.id}`)}
+            >
+              Cancel
+            </Button>
             <Button type="submit" disabled={isPending}>
+              {isPending && (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              )}
               {isPending
                 ? existingFeedback
                   ? "Updating..."
@@ -203,21 +276,7 @@ export function FeedbackForm({
                   ? "Update Feedback"
                   : "Submit Feedback"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.push(`/consultations/${consultation.id}`)}
-            >
-              Cancel
-            </Button>
           </div>
-
-          {existingFeedback && (
-            <p className="text-sm text-muted-foreground mt-2">
-              You already submitted feedback for this consultation. You can
-              update it here.
-            </p>
-          )}
         </form>
       </CardContent>
     </Card>

@@ -1,8 +1,8 @@
-// app/(dashboard)/patients/[id]/page.tsx
 import { getServerSession } from "@/lib/session";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { PatientHeader } from "./_components/patient-header";
 import { PatientInfo } from "./_components/patient-info";
 import { ConsultationHistory } from "./_components/consultation-history";
@@ -32,18 +32,27 @@ export default async function PatientDetailPage({
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6">
+      <Link
+        href="/patients"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to Patients
+      </Link>
+
       <PatientHeader patient={patient} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Patient Info */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 space-y-6">
           <PatientInfo patient={patient} />
-          <ConsultationHistory consultations={patient.consultations} />
+          <ConsultationHistory
+            consultations={patient.consultations}
+            patientId={patient.id}
+          />
         </div>
 
-        {/* Right Column: Actions */}
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-1 lg:sticky lg:top-20">
           <PatientActions
             patientId={patient.id}
             isArchived={patient.isArchived}

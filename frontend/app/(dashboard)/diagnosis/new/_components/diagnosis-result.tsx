@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -14,28 +20,26 @@ import {
 } from "@/components/ui/dialog";
 import {
   AlertTriangle,
-  CheckCircle,
   Activity,
   Stethoscope,
   Loader2,
   BookOpen,
+  ShieldAlert,
+  BarChart3,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  TRIAGE_META,
+  formatSymptomName,
+  type TriageLevel,
+} from "@/lib/clinical";
 import { toast } from "sonner";
-
-// ============================================
-// TYPES
-// ============================================
 
 interface DiagnosisResultProps {
   result: {
     patient_id: string;
-    triage_level:
-      | "immediate"
-      | "emergency"
-      | "urgent"
-      | "semi_urgent"
-      | "non_urgent";
+    triage_level: TriageLevel;
     primary_diagnosis: {
       condition: string;
       probability: number;
@@ -64,41 +68,14 @@ interface DiseaseExplanation {
   category?: string | null;
 }
 
-// ============================================
-// HELPERS
-// ============================================
-
-const triageColors = {
-  immediate:
-    "bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-400",
-  emergency:
-    "bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950 dark:text-orange-400",
-  urgent:
-    "bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-950 dark:text-yellow-400",
-  semi_urgent:
-    "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-400",
-  non_urgent:
-    "bg-green-100 text-green-800 border-green-300 dark:bg-green-950 dark:text-green-400",
-};
-
-const triageLabels = {
-  immediate: "🔴 Immediate",
-  emergency: "🟠 Emergency",
-  urgent: "🟡 Urgent",
-  semi_urgent: "🟢 Semi-Urgent",
-  non_urgent: "🔵 Non-Urgent",
-};
-
-// ============================================
-// COMPONENT
-// ============================================
-
 export function DiagnosisResult({ result }: DiagnosisResultProps) {
   const [isExplanationOpen, setIsExplanationOpen] = useState(false);
   const [explanation, setExplanation] = useState<DiseaseExplanation | null>(
     null,
   );
   const [isLoadingExplanation, setIsLoadingExplanation] = useState(false);
+
+  const triage = TRIAGE_META[result.triage_level] ?? TRIAGE_META.non_urgent;
 
   const handleLearnMore = async () => {
     if (explanation) {
@@ -117,8 +94,8 @@ export function DiagnosisResult({ result }: DiagnosisResultProps) {
       const data = await response.json();
       setExplanation(data);
       setIsExplanationOpen(true);
-    } catch (error) {
-      toast.error("Could not load disease explanation. Please try again.");
+    } catch {
+      toast.error("Could not load clinical reference. Please try again.");
     } finally {
       setIsLoadingExplanation(false);
     }
@@ -126,214 +103,292 @@ export function DiagnosisResult({ result }: DiagnosisResultProps) {
 
   return (
     <>
-      <div className="space-y-6">
-        {/* Triage Level */}
-        <Card className={cn("border-2", triageColors[result.triage_level])}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Triage Level</p>
-                <p className="text-2xl font-bold">
-                  {triageLabels[result.triage_level]}
-                </p>
-                {result.treatment_urgency && (
-                  <p className="text-sm mt-1">{result.treatment_urgency}</p>
-                )}
-              </div>
-              <Activity className="h-8 w-8" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Primary Diagnosis */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Primary Diagnosis</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <p className="text-2xl font-bold">
-                {result.primary_diagnosis.condition}
-              </p>
-              <div className="flex items-center gap-3">
-                <Progress
-                  value={result.primary_diagnosis.probability * 100}
-                  className="h-2 flex-1"
-                />
-                <span className="text-sm font-medium min-w-12">
-                  {(result.primary_diagnosis.probability * 100).toFixed(0)}%
-                </span>
-              </div>
-              <Badge variant="outline" className="text-xs">
-                Confidence: {(result.confidence_score * 100).toFixed(0)}%
+      <div className="space-y-5">
+        {/* Triage Acuity Banner */}
+        <div
+          className={cn(
+            "rounded-xl border p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4",
+            triage.bannerClass,
+          )}
+        >
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="outline"
+                className={cn("font-mono font-semibold", triage.badgeClass)}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full", triage.dotClass)} />
+                {triage.esiCode}
               </Badge>
+              <span className="text-xs font-medium uppercase tracking-wider opacity-80">
+                Clinical Triage Level
+              </span>
             </div>
-          </CardContent>
-        </Card>
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
+              {triage.label}
+            </h2>
+            <p className="text-sm opacity-85">
+              {result.treatment_urgency || triage.description}
+            </p>
+          </div>
 
-        {/* Differential Diagnoses */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Differential Diagnoses</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {result.differential_diagnoses.map((dx, index) => (
-              <div key={index} className="flex items-center justify-between">
-                <span>{dx.condition}</span>
-                <span className="text-sm text-muted-foreground">
-                  {(dx.probability * 100).toFixed(0)}%
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-current/15 bg-background/60">
+            <Activity className="h-5 w-5" />
+          </div>
+        </div>
 
-        {/* Red Flags */}
+        {/* Red Flags Alert */}
         {result.red_flags.length > 0 && (
-          <Card className="border-red-200 dark:border-red-800">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2 text-red-600 dark:text-red-400">
-                <AlertTriangle className="h-5 w-5" />
-                Red Flags
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="list-disc list-inside space-y-1">
-                {result.red_flags.map((flag, index) => (
-                  <li
-                    key={index}
-                    className="text-sm text-red-600 dark:text-red-400"
-                  >
-                    {flag.replace(/_/g, " ")}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+          <div className="rounded-xl border border-destructive/30 bg-destructive/[0.05] p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2 text-destructive">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <h3 className="text-sm font-semibold">
+                Red Flag Symptoms Detected ({result.red_flags.length})
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {result.red_flags.map((flag, index) => (
+                <Badge key={index} variant="destructive" className="text-xs">
+                  <AlertTriangle className="h-3 w-3" />
+                  {formatSymptomName(flag)}
+                </Badge>
+              ))}
+            </div>
+          </div>
         )}
 
-        {/* Key Contributing Symptoms */}
-        {result.feature_contributions &&
-          result.feature_contributions.length > 0 && (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg">
-                  Key Contributing Symptoms
-                </CardTitle>
+        {/* Executive 2-Column Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          {/* Primary + Differentials (2 cols) */}
+          <div className="lg:col-span-2 space-y-5">
+            {/* Primary Diagnosis */}
+            <Card className="border-border/80 shadow-2xs">
+              <CardHeader className="pb-3 border-b border-border/60 flex flex-row items-start justify-between gap-4 space-y-0">
+                <div>
+                  <CardDescription className="text-xs uppercase tracking-wider font-medium">
+                    Primary Hypothesis
+                  </CardDescription>
+                  <CardTitle className="text-xl sm:text-2xl font-semibold mt-1">
+                    {result.primary_diagnosis.condition}
+                  </CardTitle>
+                </div>
+                <Badge variant="secondary" className="font-mono tabular-nums">
+                  Confidence {(result.confidence_score * 100).toFixed(0)}%
+                </Badge>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {result.feature_contributions.slice(0, 6).map((item) => (
-                  <div key={item.symptom} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="capitalize">
-                        {item.symptom.replace(/_/g, " ")}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {(item.importance * 100).toFixed(0)}%
+              <CardContent className="p-5 space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground font-medium">
+                      Calibrated Probability
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-foreground">
+                      {(result.primary_diagnosis.probability * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                  <Progress
+                    value={result.primary_diagnosis.probability * 100}
+                    className="h-2"
+                  />
+                </div>
+
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLearnMore}
+                    disabled={isLoadingExplanation}
+                    className="h-8 text-xs"
+                  >
+                    {isLoadingExplanation ? (
+                      <>
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        Loading reference...
+                      </>
+                    ) : (
+                      <>
+                        <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+                        Open Clinical Reference
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Differential Diagnoses */}
+            <Card className="border-border/80 shadow-2xs">
+              <CardHeader className="pb-3 border-b border-border/60">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-muted-foreground" />
+                  Differential Diagnoses
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Top ranked candidate conditions by calibrated probability
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-5 space-y-3.5">
+                {result.differential_diagnoses.map((dx, index) => (
+                  <div key={index} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[11px] text-muted-foreground w-4">
+                          0{index + 1}
+                        </span>
+                        <span className="font-medium truncate">
+                          {dx.condition}
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
+                        {(dx.probability * 100).toFixed(1)}%
                       </span>
                     </div>
-                    <Progress value={item.importance * 100} className="h-1.5" />
+                    <Progress value={dx.probability * 100} className="h-1.5" />
                   </div>
                 ))}
               </CardContent>
             </Card>
-          )}
+          </div>
 
-        {/* Specialist */}
-        {result.recommended_specialist && (
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Stethoscope className="h-5 w-5" />
-                Recommended Specialist
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-lg font-medium">
-                {result.recommended_specialist}
-              </p>
-            </CardContent>
-          </Card>
-        )}
+          {/* Right Sidebar: Specialist + Feature Contributions */}
+          <div className="space-y-5">
+            {result.recommended_specialist && (
+              <Card className="border-border/80 shadow-2xs">
+                <CardHeader className="pb-2">
+                  <CardDescription className="text-xs uppercase tracking-wider font-medium">
+                    Recommended Routing
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0 pb-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                      <Stethoscope className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-base font-semibold text-foreground">
+                        {result.recommended_specialist}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Suggested specialty consult
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
-        {/* Learn More Button */}
-        <Button
-          variant="outline"
-          onClick={handleLearnMore}
-          disabled={isLoadingExplanation}
-          className="w-full sm:w-auto"
-        >
-          {isLoadingExplanation ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Loading...
-            </>
-          ) : (
-            <>
-              <BookOpen className="mr-2 h-4 w-4" />
-              Learn More About {result.primary_diagnosis.condition}
-            </>
-          )}
-        </Button>
+            {result.feature_contributions &&
+              result.feature_contributions.length > 0 && (
+                <Card className="border-border/80 shadow-2xs">
+                  <CardHeader className="pb-3 border-b border-border/60">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                      Contributing Symptoms
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Normalized feature importance
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="p-4 space-y-3">
+                    {result.feature_contributions.slice(0, 6).map((item) => (
+                      <div key={item.symptom} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-medium truncate">
+                            {formatSymptomName(item.symptom)}
+                          </span>
+                          <span className="font-mono tabular-nums text-muted-foreground shrink-0">
+                            {(item.importance * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <Progress
+                          value={item.importance * 100}
+                          className="h-1.5"
+                        />
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+          </div>
+        </div>
       </div>
 
-      {/* Explanation Dialog */}
+      {/* Clinical Reference Dialog */}
       <Dialog open={isExplanationOpen} onOpenChange={setIsExplanationOpen}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">
+        <DialogContent className="max-w-2xl max-h-[82vh] overflow-y-auto">
+          <DialogHeader className="pb-3 border-b border-border/60">
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-[11px]">
+                Clinical Reference
+              </Badge>
+              {explanation?.category && (
+                <Badge variant="outline" className="text-[11px]">
+                  {explanation.category}
+                </Badge>
+              )}
+            </div>
+            <DialogTitle className="text-xl font-semibold pt-1">
               {explanation?.name || result.primary_diagnosis.condition}
             </DialogTitle>
-            {explanation?.category && (
-              <DialogDescription className="text-sm text-muted-foreground">
-                Category: {explanation.category}
-              </DialogDescription>
-            )}
+            <DialogDescription className="text-xs">
+              AI-synthesized clinical summary for educational and decision-support
+              review.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+
+          <div className="space-y-5 pt-2">
             {explanation?.description && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Overview
                 </h4>
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed text-foreground/90">
                   {explanation.description}
                 </p>
               </div>
             )}
+
             {explanation?.symptoms && explanation.symptoms.length > 0 && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
-                  Common Symptoms
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Common Presentations
                 </h4>
-                <ul className="list-disc list-inside text-sm space-y-1">
+                <div className="flex flex-wrap gap-1.5">
                   {explanation.symptoms.map((symptom) => (
-                    <li key={symptom}>{symptom}</li>
+                    <Badge key={symptom} variant="secondary">
+                      {symptom}
+                    </Badge>
                   ))}
-                </ul>
+                </div>
               </div>
             )}
+
             {explanation?.treatment && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
-                  Treatment
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Typical Management
                 </h4>
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed text-foreground/90">
                   {explanation.treatment}
                 </p>
               </div>
             )}
+
             {explanation?.specialist && (
-              <div>
-                <h4 className="font-semibold text-sm text-muted-foreground mb-1">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3.5 flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
                   Recommended Specialist
-                </h4>
-                <p className="text-sm font-medium">{explanation.specialist}</p>
+                </span>
+                <span className="text-sm font-semibold text-foreground">
+                  {explanation.specialist}
+                </span>
               </div>
             )}
+
             {!explanation && (
-              <div className="text-center py-8 text-muted-foreground">
-                No explanation available.
+              <div className="text-center py-8 text-sm text-muted-foreground">
+                No reference details available.
               </div>
             )}
           </div>
