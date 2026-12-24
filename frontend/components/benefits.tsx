@@ -1,109 +1,78 @@
-"use client";
+import { Clock, BarChart3, ShieldAlert, GitBranch } from "lucide-react";
 
-import { Clock, BarChart3, AlertCircle, GitBranch } from "lucide-react";
-
-interface BenefitProps {
-  icon: React.ReactNode;
-  metric: string;
-  description: string;
-}
-
-function BenefitCard({ icon, metric, description }: BenefitProps) {
-  return (
-    <div className="p-8 rounded-lg border border-border bg-card">
-      <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-        {icon}
-      </div>
-      <div className="text-2xl font-bold text-primary mb-2">{metric}</div>
-      <p className="text-foreground/70 text-sm leading-relaxed">
-        {description}
-      </p>
-    </div>
-  );
-}
+const benefits = [
+  {
+    icon: Clock,
+    metric: "< 2s",
+    title: "Real-Time Inference",
+    description:
+      "FastAPI-backed model serving delivers calibrated differentials and triage level without workflow lag.",
+  },
+  {
+    icon: BarChart3,
+    metric: "41 × 132",
+    title: "Structured Symptom Matrix",
+    description:
+      "Trained on deduplicated clinical symptom profiles spanning major medical specialties.",
+  },
+  {
+    icon: ShieldAlert,
+    metric: "ESI 1–5",
+    title: "Red-Flag Escalation",
+    description:
+      "Deterministic safety layer flags critical symptoms and elevates triage acuity automatically.",
+  },
+  {
+    icon: GitBranch,
+    metric: "Closed Loop",
+    title: "Clinician-Guided Retraining",
+    description:
+      "Verified corrections are stored in PostgreSQL and exported cleanly into retraining pipelines.",
+  },
+];
 
 export function Benefits() {
-  const benefits = [
-    {
-      icon: <Clock className="h-6 w-6 text-primary" />,
-      metric: "<2 seconds",
-      description:
-        "Get diagnosis and triage level in less than 2 seconds. Immediate decision support.",
-    },
-    {
-      icon: <BarChart3 className="h-6 w-6 text-primary" />,
-      metric: "41 Diseases",
-      description:
-        "Covers 41 conditions across all major medical specialties and departments.",
-    },
-    {
-      icon: <AlertCircle className="h-6 w-6 text-primary" />,
-      metric: "Red Flag Detection",
-      description:
-        "Automatic identification of critical symptoms requiring immediate attention.",
-    },
-    {
-      icon: <GitBranch className="h-6 w-6 text-primary" />,
-      metric: "Continuous Learning",
-      description:
-        "Every diagnosis and feedback loops back to improve future predictions.",
-    },
-  ];
-
   return (
-    <section id="benefits" className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/20">
-      <div className="max-w-7xl mx-auto">
-        {/* Section header */}
-        <div className="mb-16">
-          <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">
-            Why Healthcare Teams Choose TriageAI
+    <section id="benefits" className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto">
+        <div className="max-w-2xl mb-14 space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Clinical Rigor
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            Transparent by design.
           </h2>
-          <p className="text-lg text-foreground/70 max-w-2xl">
-            Purpose-built for the demands of modern clinical practice.
+          <p className="text-base text-muted-foreground">
+            Decision-support tooling engineered for auditability, speed, and
+            responsible clinical use.
           </p>
         </div>
 
-        {/* Benefits grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-16">
-          {benefits.map((benefit, idx) => (
-            <BenefitCard
-              key={idx}
-              icon={benefit.icon}
-              metric={benefit.metric}
-              description={benefit.description}
-            />
-          ))}
-        </div>
-
-        {/* Trust section */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-12 border-t border-border">
-          <div>
-            <h3 className="font-semibold text-foreground mb-2">
-              Clinically Validated
-            </h3>
-            <p className="text-sm text-foreground/70">
-              Trained on real-world patient data with rigorous validation
-              protocols.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-foreground mb-2">
-              Privacy First
-            </h3>
-            <p className="text-sm text-foreground/70">
-              HIPAA-compliant. All patient data encrypted. Deployed on secure
-              enterprise infrastructure.
-            </p>
-          </div>
-          <div>
-            <h3 className="font-semibold text-foreground mb-2">
-              Always Improving
-            </h3>
-            <p className="text-sm text-foreground/70">
-              Regular model updates based on feedback. You&apos;re part of making
-              healthcare smarter.
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {benefits.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-lg font-semibold text-primary">
+                    {item.metric}
+                  </span>
+                  <Icon className="h-4 w-4 text-muted-foreground" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

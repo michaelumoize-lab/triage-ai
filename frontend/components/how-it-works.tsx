@@ -1,106 +1,82 @@
-"use client";
+import { Users, Stethoscope, Brain, CheckCircle2 } from "lucide-react";
 
-import { Users, Stethoscope, Brain, CheckCircle } from "lucide-react";
-
-interface StepProps {
-  number: number;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}
-
-function Step({ number, icon, title, description }: StepProps) {
-  return (
-    <div className="flex gap-6">
-      {/* Step number and connector */}
-      <div className="flex flex-col items-center">
-        <div className="h-14 w-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold text-lg mb-2">
-          {number}
-        </div>
-        {number < 4 && (
-          <div className="w-1 h-12 bg-gradient-to-b from-primary to-primary/20" />
-        )}
-      </div>
-
-      {/* Content */}
-      <div className="pb-12 flex-1">
-        <div className="flex items-start gap-3 mb-3">
-          <div className="h-6 w-6 text-primary flex-shrink-0 mt-1">{icon}</div>
-          <h3 className="text-xl font-semibold text-foreground">{title}</h3>
-        </div>
-        <p className="text-foreground/70 leading-relaxed max-w-md">
-          {description}
-        </p>
-      </div>
-    </div>
-  );
-}
+const steps = [
+  {
+    step: "01",
+    icon: Users,
+    title: "Select Patient",
+    description:
+      "Choose an existing patient record so age, gender, and medical background automatically enrich triage context.",
+  },
+  {
+    step: "02",
+    icon: Stethoscope,
+    title: "Document Symptoms",
+    description:
+      "Filter and select presenting symptoms across clinical body systems with a pinned active symptom tray.",
+  },
+  {
+    step: "03",
+    icon: Brain,
+    title: "Review Triage & Differentials",
+    description:
+      "Inspect ESI triage acuity, red-flag alerts, calibrated differential probabilities, and feature contributions.",
+  },
+  {
+    step: "04",
+    icon: CheckCircle2,
+    title: "Record Notes & Feedback",
+    description:
+      "Save the consultation, log clinical impressions, and submit accuracy feedback to improve future retraining.",
+  },
+];
 
 export function HowItWorks() {
-  const steps = [
-    {
-      icon: <Users className="h-6 w-6" />,
-      title: "Select Patient & Symptoms",
-      description:
-        "Pick from your patient roster and select relevant symptoms from a comprehensive, clinically-organized list of 132 symptoms.",
-    },
-    {
-      icon: <Brain className="h-6 w-6" />,
-      title: "AI Analysis",
-      description:
-        "The Random Forest model instantly analyzes symptom patterns against 4,961 training cases and 41 disease profiles.",
-    },
-    {
-      icon: <Stethoscope className="h-6 w-6" />,
-      title: "Get Diagnosis & Triage",
-      description:
-        "Receive primary diagnosis, differential diagnoses with confidence scores, red flags, and recommended specialist.",
-    },
-    {
-      icon: <CheckCircle className="h-6 w-6" />,
-      title: "Record & Feedback",
-      description:
-        "Save the consultation, enter actual diagnosis, and provide feedback. Your data helps retrain and improve the model.",
-    },
-  ];
-
   return (
-    <section id="how-it-works" className="py-20 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto">
-        {/* Section header */}
-        <div className="mb-16">
-          <h2 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">
-            Four Steps to Better Decisions
+    <section
+      id="how-it-works"
+      className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 border-y border-border/60 bg-muted/25"
+    >
+      <div className="max-w-6xl mx-auto">
+        <div className="max-w-2xl mb-14 space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+            Workflow
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            From intake to clinical decision in four steps.
           </h2>
-          <p className="text-lg text-foreground/70">
-            A streamlined workflow designed for speed and clinical accuracy.
+          <p className="text-base text-muted-foreground">
+            A streamlined, auditable flow designed for busy clinical teams.
           </p>
         </div>
 
-        {/* Timeline */}
-        <div className="relative">
-          {steps.map((step, idx) => (
-            <Step
-              key={idx}
-              number={idx + 1}
-              icon={step.icon}
-              title={step.title}
-              description={step.description}
-            />
-          ))}
-        </div>
-
-        {/* Bottom CTA */}
-        <div className="mt-16 p-8 rounded-lg bg-primary/5 border border-primary/20">
-          <p className="text-foreground mb-4">
-            Each diagnosis comes with explainability: see which symptoms
-            contributed most, identify red flags instantly, and get confidence
-            scores for every prediction.
-          </p>
-          <p className="text-sm text-foreground/60">
-            All powered by a transparent, auditable Random Forest model—not a
-            black box.
-          </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {steps.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.step}
+                className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs flex flex-col justify-between space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-muted-foreground">
+                    {item.step}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-semibold text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

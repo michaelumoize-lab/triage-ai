@@ -10,11 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Check, User, Stethoscope, Activity, ArrowLeftRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { formatGender, getInitials } from "@/lib/clinical";
 import type { Patient, Symptom } from "@prisma/client";
-
-// ============================================
-// TYPES
-// ============================================
 
 interface DiagnosisFormProps {
   patients: Patient[];
@@ -48,7 +47,6 @@ interface DiagnosisResponse {
   }[];
 }
 
-// Type for the diagnosis API payload
 type DiagnoseRequestPayload = {
   patient_id: string;
   symptoms: string[];
@@ -58,31 +56,36 @@ type DiagnoseRequestPayload = {
   red_flags?: string[];
 };
 
-// ============================================
-// COMPONENT
-// ============================================
+const STEPS = [
+  { id: "select", label: "Select Patient", icon: User },
+  { id: "symptoms", label: "Presenting Symptoms", icon: Stethoscope },
+  { id: "result", label: "Triage & Differential", icon: Activity },
+] as const;
 
 export function DiagnosisForm({
   patients,
   symptoms,
   preselectedPatientId,
-  doctorId,
 }: DiagnosisFormProps) {
   const router = useRouter();
+  const hasValidPreselected = Boolean(
+    preselectedPatientId && patients.some((p) => p.id === preselectedPatientId),
+  );
+
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
-    preselectedPatientId,
+    hasValidPreselected ? preselectedPatientId : null,
   );
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
   const [result, setResult] = useState<DiagnosisResponse | null>(null);
-  const [step, setStep] = useState<"select" | "symptoms" | "result">("select");
+  const [step, setStep] = useState<"select" | "symptoms" | "result">(
+    hasValidPreselected ? "symptoms" : "select",
+  );
   const [isSaving, setIsSaving] = useState(false);
 
-  // Find the selected patient object (used for demographics)
   const selectedPatient = patients.find((p) => p.id === selectedPatientId);
 
   const diagnosisMutation = useMutation({
     mutationFn: async () => {
-      // Build typed payload with symptoms and demographics
       const payload: DiagnoseRequestPayload = {
         patient_id: selectedPatientId!,
         symptoms: selectedSymptoms,
@@ -95,7 +98,6 @@ export function DiagnosisForm({
         if (selectedPatient.gender) {
           payload.gender = selectedPatient.gender;
         }
-        // duration_days could be added here if stored
       }
 
       const response = await fetch("/api/diagnose", {
@@ -114,10 +116,10 @@ export function DiagnosisForm({
     onSuccess: (data) => {
       setResult(data);
       setStep("result");
-      toast.success("Diagnosis complete!");
+      toast.success("Clinical assessment complete");
     },
     onError: (error) => {
-      toast.error(error.message || "Failed to get diagnosis");
+      toast.error(error.message || "Failed to run diagnosis");
     },
   });
 
@@ -141,10 +143,7 @@ export function DiagnosisForm({
   };
 
   const handleSave = async () => {
-    if (!result || !selectedPatientId) return;
-
-    // Prevent duplicate saves
-    if (isSaving) return;
+    if (!result || !selectedPatientId || isSaving) return;
 
     setIsSaving(true);
     try {
@@ -171,8 +170,7 @@ export function DiagnosisForm({
         throw new Error(error.error || "Failed to save diagnosis");
       }
 
-      const data = await response.json();
-      toast.success("Diagnosis saved successfully!");
+      toast.success("Consultation saved to patient record");
       router.push(`/patients/${selectedPatientId}`);
     } catch (error) {
       toast.error(
@@ -183,92 +181,149 @@ export function DiagnosisForm({
     }
   };
 
-  if (step === "select") {
-    return (
-      <Card>
-        <CardContent className="pt-6">
-          <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Select Patient</h2>
-            <p className="text-sm text-muted-foreground">
-              Choose a patient to begin the diagnosis
-            </p>
+  const currentStepIdx = STEPS.findIndex((s) => s.id === step);
+
+  return (
+    <div className="space-y-6">
+      {/* Stepper */}
+      <nav aria-label="Assessment progress">
+        <ol className="grid grid-cols-3 gap-2 sm:gap-4 rounded-xl border border-border/80 bg-card p-2 shadow-2xs">
+          {STEPS.map((s, idx) => {
+            const Icon = s.icon;
+            const isCompleted = idx < currentStepIdx;
+            const isActive = idx === currentStepIdx;
+            const isClickable =
+              (s.id === "select" && step !== "select") ||
+              (s.id === "symptoms" && step === "result" && Boolean(selectedPatientId));
+
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  disabled={!isClickable}
+                  onClick={() => isClickable && setStep(s.id)}
+                  className={cn(
+                    "w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors",
+                    isActive && "bg-primary/10 text-primary",
+                    isCompleted && "text-foreground hover:bg-muted/60",
+                    !isActive && !isCompleted && "text-muted-foreground",
+                    isClickable ? "cursor-pointer" : "cursor-default",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold border transition-colors",
+                      isCompleted &&
+                        "bg-primary border-primary text-primary-foreground",
+                      isActive &&
+                        "border-primary bg-background text-primary",
+                      !isActive &&
+                        !isCompleted &&
+                        "border-border bg-muted/50 text-muted-foreground",
+                    )}
+                  >
+                    {isCompleted ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <span className="font-mono text-[11px]">{idx + 1}</span>
+                    )}
+                  </span>
+                  <div className="min-w-0 hidden sm:block">
+                    <p className="text-xs font-medium truncate">{s.label}</p>
+                  </div>
+                  <Icon className="h-4 w-4 sm:hidden shrink-0" />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {/* Step 1: Patient Selection */}
+      {step === "select" && (
+        <Card className="border-border/80 shadow-2xs">
+          <CardContent className="p-5 sm:p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-semibold">Select Patient</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Choose the patient for this clinical evaluation. Demographics
+                will be included automatically.
+              </p>
+            </div>
             <PatientSelector
               patients={patients}
               onSelect={handlePatientSelect}
-              preselectedId={preselectedPatientId}
+              preselectedId={selectedPatientId}
             />
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (step === "symptoms") {
-    return (
-      <div className="space-y-6">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold">Select Symptoms</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Select all symptoms the patient is experiencing
-                  </p>
-                </div>
-                <Button variant="outline" onClick={() => setStep("select")}>
-                  Change Patient
-                </Button>
-              </div>
-              <div className="text-sm">
-                Patient:{" "}
-                <span className="font-medium">
-                  {selectedPatient?.name || "Not selected"}
-                </span>
-                {selectedPatient && (
-                  <span className="ml-2 text-muted-foreground">
-                    {selectedPatient.age ? `Age: ${selectedPatient.age}` : ""}
-                    {selectedPatient.gender
-                      ? ` • ${selectedPatient.gender}`
-                      : ""}
-                  </span>
-                )}
-              </div>
-            </div>
           </CardContent>
         </Card>
+      )}
 
-        <SymptomSelector
-          symptoms={symptoms}
-          selectedSymptoms={selectedSymptoms}
-          onToggle={(symptomName) => {
-            setSelectedSymptoms((prev) =>
-              prev.includes(symptomName)
-                ? prev.filter((s) => s !== symptomName)
-                : [...prev, symptomName],
-            );
-          }}
-          onSubmit={handleSymptomsSubmit}
-          isLoading={diagnosisMutation.isPending}
-          selectedCount={selectedSymptoms.length}
-        />
-      </div>
-    );
-  }
+      {/* Step 2: Symptoms */}
+      {step === "symptoms" && (
+        <div className="space-y-4">
+          {selectedPatient && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-4 py-3 shadow-2xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary text-xs font-semibold">
+                  {getInitials(selectedPatient.name)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate">
+                    {selectedPatient.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedPatient.age !== null &&
+                    selectedPatient.age !== undefined
+                      ? `${selectedPatient.age} yrs`
+                      : "Age unknown"}
+                    {" · "}
+                    {formatGender(selectedPatient.gender)}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => setStep("select")}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                Change Patient
+              </Button>
+            </div>
+          )}
 
-  if (step === "result" && result) {
-    return (
-      <div className="space-y-6">
-        <DiagnosisResult result={result} />
+          <SymptomSelector
+            symptoms={symptoms}
+            selectedSymptoms={selectedSymptoms}
+            onToggle={(symptomName) => {
+              setSelectedSymptoms((prev) =>
+                prev.includes(symptomName)
+                  ? prev.filter((s) => s !== symptomName)
+                  : [...prev, symptomName],
+              );
+            }}
+            onClearAll={() => setSelectedSymptoms([])}
+            onSubmit={handleSymptomsSubmit}
+            isLoading={diagnosisMutation.isPending}
+            selectedCount={selectedSymptoms.length}
+          />
+        </div>
+      )}
 
-        <DiagnosisActions
-          onSave={handleSave}
-          onRetry={handleReset}
-          isSaving={isSaving}
-        />
-      </div>
-    );
-  }
+      {/* Step 3: Result */}
+      {step === "result" && result && (
+        <div className="space-y-6">
+          <DiagnosisResult result={result} />
 
-  return null;
+          <DiagnosisActions
+            onSave={handleSave}
+            onRetry={handleReset}
+            isSaving={isSaving}
+          />
+        </div>
+      )}
+    </div>
+  );
 }

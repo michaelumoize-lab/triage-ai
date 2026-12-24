@@ -1,4 +1,3 @@
-// app/(dashboard)/patients/_components/add-patient-button.tsx
 "use client";
 
 import { useState, useTransition } from "react";
@@ -6,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { createPatient } from "@/actions/patients";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -49,121 +49,156 @@ export function AddPatientButton() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
-        className={cn(buttonVariants({ variant: "default" }), "cursor-pointer")}
+        className={cn(
+          buttonVariants({ variant: "default", size: "sm" }),
+          "h-9 cursor-pointer shadow-2xs",
+        )}
         disabled={isPending}
       >
-        <Plus className="mr-2 h-4 w-4" />
+        <Plus className="mr-1.5 h-4 w-4" />
         Add Patient
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add New Patient</DialogTitle>
+          <DialogDescription>
+            Create a patient record for triage and consultation tracking.
+          </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Basic Info */}
-          <div className="space-y-2">
-            <Label htmlFor="name">Full Name *</Label>
-            <Input id="name" name="name" required />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="age">Age</Label>
-              <Input id="age" name="age" type="number" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="gender">Gender</Label>
-              <Select name="gender">
-                <SelectTrigger>
-                  <SelectValue placeholder="Select" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="MALE">Male</SelectItem>
-                  <SelectItem value="FEMALE">Female</SelectItem>
-                  <SelectItem value="OTHER">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
 
-          {/* Blood Type - NEW */}
-          <div className="space-y-2">
-            <Label htmlFor="bloodType">Blood Type</Label>
-            <Select name="bloodType" defaultValue="UNKNOWN">
-              <SelectTrigger>
-                <SelectValue placeholder="Select blood type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="A_POSITIVE">A Positive</SelectItem>
-                <SelectItem value="A_NEGATIVE">A Negative</SelectItem>
-                <SelectItem value="B_POSITIVE">B Positive</SelectItem>
-                <SelectItem value="B_NEGATIVE">B Negative</SelectItem>
-                <SelectItem value="AB_POSITIVE">AB Positive</SelectItem>
-                <SelectItem value="AB_NEGATIVE">AB Negative</SelectItem>
-                <SelectItem value="O_POSITIVE">O Positive</SelectItem>
-                <SelectItem value="O_NEGATIVE">O Negative</SelectItem>
-                <SelectItem value="UNKNOWN">Unknown</SelectItem>
-              </SelectContent>
-            </Select>
+        <form onSubmit={handleSubmit} className="space-y-5 pt-2">
+          {/* Demographics */}
+          <div className="space-y-3">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Demographics
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="name">Full Name *</Label>
+              <Input id="name" name="name" placeholder="Jane Doe" required />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="age">Age</Label>
+                <Input
+                  id="age"
+                  name="age"
+                  type="number"
+                  min={0}
+                  max={150}
+                  placeholder="34"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="gender">Gender</Label>
+                <Select name="gender">
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MALE">Male</SelectItem>
+                    <SelectItem value="FEMALE">Female</SelectItem>
+                    <SelectItem value="OTHER">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bloodType">Blood Type</Label>
+                <Select name="bloodType" defaultValue="UNKNOWN">
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="A_POSITIVE">A+</SelectItem>
+                    <SelectItem value="A_NEGATIVE">A−</SelectItem>
+                    <SelectItem value="B_POSITIVE">B+</SelectItem>
+                    <SelectItem value="B_NEGATIVE">B−</SelectItem>
+                    <SelectItem value="AB_POSITIVE">AB+</SelectItem>
+                    <SelectItem value="AB_NEGATIVE">AB−</SelectItem>
+                    <SelectItem value="O_POSITIVE">O+</SelectItem>
+                    <SelectItem value="O_NEGATIVE">O−</SelectItem>
+                    <SelectItem value="UNKNOWN">Unknown</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
 
           {/* Contact Info */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone</Label>
-              <Input id="phone" name="phone" type="tel" />
+          <div className="space-y-3 pt-4 border-t border-border/60">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Contact Information
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">Phone</Label>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  placeholder="+1 (555) 000-0000"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  placeholder="jane@example.com"
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" name="email" type="email" />
+            <div className="space-y-1.5">
+              <Label htmlFor="address">Address</Label>
+              <Input id="address" name="address" placeholder="123 Main St" />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="address">Address</Label>
-            <Input id="address" name="address" />
+
+          {/* Clinical Background */}
+          <div className="space-y-3 pt-4 border-t border-border/60">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Clinical Background
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="allergies">Allergies</Label>
+              <Input
+                id="allergies"
+                name="allergies"
+                placeholder="e.g., Penicillin, Peanuts"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="chronicConditions">Chronic Conditions</Label>
+              <Input
+                id="chronicConditions"
+                name="chronicConditions"
+                placeholder="e.g., Diabetes, Hypertension (comma separated)"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="medications">Current Medications</Label>
+              <Input
+                id="medications"
+                name="medications"
+                placeholder="e.g., Metformin, Lisinopril (comma separated)"
+              />
+            </div>
           </div>
 
-          {/* Medical Info */}
-          <hr className="my-2" />
-          <p className="text-sm font-medium">Medical Information</p>
-
-          <div className="space-y-2">
-            <Label htmlFor="allergies">Allergies</Label>
-            <Input
-              id="allergies"
-              name="allergies"
-              placeholder="e.g., Penicillin, Peanuts"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="chronicConditions">Chronic Conditions</Label>
-            <Input
-              id="chronicConditions"
-              name="chronicConditions"
-              placeholder="e.g., Diabetes, Hypertension (comma separated)"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="medications">Current Medications</Label>
-            <Input
-              id="medications"
-              name="medications"
-              placeholder="e.g., Metformin, Lisinopril (comma separated)"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-4 border-t border-border/60">
             <button
               type="button"
-              className={cn(buttonVariants({ variant: "outline" }))}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
               onClick={() => setOpen(false)}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className={cn(buttonVariants({ variant: "default" }))}
+              className={cn(buttonVariants({ variant: "default", size: "sm" }))}
               disabled={isPending}
             >
+              {isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               {isPending ? "Saving..." : "Save Patient"}
             </button>
           </div>

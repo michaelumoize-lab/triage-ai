@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { PatientsTable } from "./_components/patients-table";
 import { AddPatientButton } from "./_components/add-patient-button";
+import { Badge } from "@/components/ui/badge";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +39,19 @@ export default async function PatientsPage({
   });
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Patients</h1>
-          <p className="text-muted-foreground">
-            Manage your patient records and consultations
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+              Patients
+            </h1>
+            <Badge variant="secondary" className="font-mono tabular-nums">
+              {total}
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground mt-1">
+            Manage patient records, medical history, and triage consultations.
           </p>
         </div>
         <AddPatientButton />
