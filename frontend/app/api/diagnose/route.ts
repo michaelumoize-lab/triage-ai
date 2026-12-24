@@ -30,11 +30,16 @@ export async function POST(request: NextRequest) {
     }
 
     const backendUrl = process.env.BACKEND_URL || "http://localhost:8000";
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (process.env.INTERNAL_API_KEY) {
+      headers["X-Internal-API-Key"] = process.env.INTERNAL_API_KEY;
+    }
+
     const response = await fetch(`${backendUrl}/api/v1/diagnose`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers,
       body: JSON.stringify({
         patient_id: body.patient_id,
         symptoms: body.symptoms,

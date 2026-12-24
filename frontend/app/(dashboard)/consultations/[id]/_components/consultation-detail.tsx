@@ -249,7 +249,7 @@ export function ConsultationDetail({
       return;
     }
 
-    const url = `/api/v1/disease/${encodeURIComponent(diseaseName)}/explain`;
+    const url = `/api/disease/${encodeURIComponent(diseaseName)}/explain`;
     setIsLoadingExplanation(true);
     try {
       const response = await fetch(url);

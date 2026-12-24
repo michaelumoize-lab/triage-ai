@@ -395,6 +395,55 @@ export const db = {
   },
 
   // ============================================
+  // DASHBOARD SUMMARY (AGGREGATED QUERIES)
+  // ============================================
+  getDashboardSummary: cache(async (userId: string) => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const [
+      totalPatients,
+      totalConsultations,
+      urgentCases,
+      todayConsultations,
+      recentConsultations,
+    ] = await Promise.all([
+      prisma.patient.count({
+        where: { userId, deletedAt: null },
+      }),
+      prisma.consultation.count({
+        where: { doctorId: userId },
+      }),
+      prisma.consultation.count({
+        where: { doctorId: userId, isEmergency: true },
+      }),
+      prisma.consultation.count({
+        where: { doctorId: userId, createdAt: { gte: startOfToday } },
+      }),
+      prisma.consultation.findMany({
+        where: { doctorId: userId },
+        include: {
+          patient: {
+            select: { name: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
+    ]);
+
+    return {
+      stats: {
+        totalPatients,
+        totalConsultations,
+        urgentCases,
+        todayConsultations,
+      },
+      recentConsultations,
+    };
+  }),
+
+  // ============================================
   // STATIC DATA FUNCTIONS
   // ============================================
   getSymptoms: cache(async () => {

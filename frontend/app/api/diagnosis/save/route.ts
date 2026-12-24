@@ -14,6 +14,11 @@ const topPredictionSchema = z.object({
   probability: z.number().min(0).max(1, "Probability must be between 0 and 1"),
 });
 
+const featureContributionSchema = z.object({
+  symptom: z.string().min(1),
+  importance: z.number().min(0).max(1),
+});
+
 const saveDiagnosisSchema = z.object({
   patientId: z.string().min(1, "Patient ID is required"),
   symptoms: z
@@ -24,6 +29,7 @@ const saveDiagnosisSchema = z.object({
   topPredictions: z
     .array(topPredictionSchema)
     .min(1, "Top predictions are required"),
+  explanation: z.array(featureContributionSchema).optional(),
   isEmergency: z.boolean().default(false),
   emergencySymptoms: z.array(z.string()).default([]),
   status: z.enum(["PENDING", "COMPLETED", "CANCELLED"]).default("PENDING"),
@@ -111,10 +117,23 @@ export async function POST(request: NextRequest) {
       predictedDisease: validated.predictedDisease,
       confidence: validated.confidence,
       topPredictions: validated.topPredictions,
+      explanation: validated.explanation,
       isEmergency: validated.isEmergency,
       emergencySymptoms: validated.emergencySymptoms || [],
       status: validated.status as ConsultationStatus,
       createdBy: session.user.id,
+    });
+
+    await db.createAuditLog({
+      userId: session.user.id,
+      action: "CREATE",
+      entityType: "Consultation",
+      entityId: consultation.id,
+      changes: {
+        patientId: validated.patientId,
+        predictedDisease: validated.predictedDisease,
+        isEmergency: validated.isEmergency,
+      },
     });
 
     return NextResponse.json(
