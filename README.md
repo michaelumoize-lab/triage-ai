@@ -71,7 +71,7 @@ npm run dev
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
 | `GROQ_API_KEY` | Optional | Groq API key for LLM disease explanations |
-| `GROQ_MODEL` | Optional | Defaults to `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | Optional | Defaults to `openai/gpt-oss-120b` |
 | `INTERNAL_API_KEY` | Recommended | Shared secret verified on `/api/v1/*` requests |
 | `ALLOWED_ORIGINS` | Optional | Comma-separated CORS origins |
 

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class LLMClient:
     def __init__(self) -> None:
         self._client: Optional[AsyncGroq] = None
-        self.model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+        self.model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
     def _get_client(self) -> AsyncGroq:
         if self._client is None:
